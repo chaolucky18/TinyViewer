@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 
-namespace TinyPicViewer
+namespace TinyViewer
 {
     public partial class App : Application
     {

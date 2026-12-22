@@ -4,14 +4,13 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-namespace TinyPicViewer
+namespace TinyViewer
 {
     internal static class FileAssociation
     {
-        internal const string ProgId = "TinyPicViewer.Image";
-        // Keep the M6 registration identifier stable across display name changes.
-        internal const string AppRegistryName = "TinyPicViewer";
-        internal const string CapabilitiesSubKey = @"Software\TinyPicViewer\Capabilities";
+        internal const string ProgId = "TinyViewer.Image";
+        internal const string AppRegistryName = "TinyViewer";
+        internal const string CapabilitiesSubKey = @"Software\TinyViewer\Capabilities";
         internal const string RegisteredApplicationsSubKey = @"Software\RegisteredApplications";
         internal static readonly string[] Extensions = [".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp"];
 
@@ -20,7 +19,7 @@ namespace TinyPicViewer
 
         internal static string GetExecutablePath() =>
             ImageFiles.Display(Process.GetCurrentProcess().MainModule?.FileName
-                ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TinyPicViewer.exe"));
+                ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TinyViewer.exe"));
 
         internal static RegistryKey Root { get; set; } = Registry.CurrentUser;
 
@@ -115,6 +114,8 @@ namespace TinyPicViewer
                 openWith.SetValue(ProgId, "", RegistryValueKind.String);
             }
 
+            if (string.IsNullOrEmpty(executablePath)) CleanupLegacyTinyPicViewer();
+            else CleanupLegacyRegistration(exePath);
             NotifyShell();
             if (launchSettings)
             {
@@ -154,7 +155,7 @@ namespace TinyPicViewer
 
             RemoveValues(CapabilitiesSubKey + @"\FileAssociations", Extensions);
             RemoveValues(CapabilitiesSubKey, "ApplicationName", "ApplicationDescription");
-            RemoveValues(@"Software\TinyPicViewer");
+            RemoveValues(@"Software\TinyViewer");
             RemoveValues(prog + @"\DefaultIcon", "");
             RemoveValues(prog + @"\shell\open\command", "");
             RemoveValues(prog + @"\shell\open");
@@ -168,7 +169,78 @@ namespace TinyPicViewer
                 RemoveValues(path + @"\OpenWithProgids", ProgId);
                 RemoveValues(path);
             }
+            if (string.IsNullOrEmpty(executablePath)) CleanupLegacyTinyPicViewer();
+            else CleanupLegacyRegistration(exePath);
             NotifyShell();
+        }
+
+        internal static void CleanupLegacyTinyPicViewer() => CleanupLegacyRegistration(GetExecutablePath());
+
+        private static void CleanupLegacyRegistration(string exePath)
+        {
+            const string name = "TinyPicViewer";
+            const string id = name + ".Image";
+            const string baseKey = @"Software\" + name;
+            const string capabilities = baseKey + @"\Capabilities";
+            const string associations = capabilities + @"\FileAssociations";
+            const string prog = @"Software\Classes\" + id;
+            const string appPath = @"Software\Microsoft\Windows\CurrentVersion\App Paths\" + name + ".exe";
+
+            static void TryCleanup(string path, Action action)
+            {
+                try { action(); }
+                catch (Exception ex) { Trace.TraceWarning("Legacy cleanup failed for {0}: {1}", path, ex); }
+            }
+
+            void Remove(string path, params string[] values) =>
+                TryCleanup(path, () => RemoveValues(path, values));
+
+            TryCleanup(RegisteredApplicationsSubKey, () =>
+            {
+                using var apps = Root.OpenSubKey(RegisteredApplicationsSubKey, writable: true);
+                if (string.Equals(apps?.GetValue(name) as string, capabilities, StringComparison.OrdinalIgnoreCase))
+                    apps.DeleteValue(name, false);
+            });
+
+            foreach (string ext in Extensions)
+            {
+                Remove(associations, ext);
+                string openWith = @"Software\Classes\" + ext + @"\OpenWithProgids";
+                TryCleanup(openWith, () =>
+                {
+                    using var key = Root.OpenSubKey(openWith);
+                    if (key?.GetValue(id) != null) RemoveValues(openWith, id);
+                });
+            }
+            foreach (string field in new[] { "ApplicationName", "ApplicationDescription" })
+            {
+                TryCleanup(capabilities, () =>
+                {
+                    using var key = Root.OpenSubKey(capabilities);
+                    string value = key?.GetValue(field) as string;
+                    if (value == name || value == AppRegistryName) RemoveValues(capabilities, field);
+                });
+            }
+            Remove(capabilities);
+            Remove(baseKey);
+
+            // Check the v1 icon before removing it, even if the portable app moved.
+            TryCleanup(appPath, () =>
+            {
+                using var app = Root.OpenSubKey(appPath);
+                if (app?.GetValue("") is not string saved || saved.Length == 0) return;
+                string adjacent = Path.Combine(Path.GetDirectoryName(exePath) ?? "", name + ".exe");
+                using var icon = Root.OpenSubKey(prog + @"\DefaultIcon");
+                if (string.Equals(saved, adjacent, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(icon?.GetValue("") as string, $"\"{saved}\",0", StringComparison.OrdinalIgnoreCase))
+                    RemoveValues(appPath, "", "Path");
+            });
+
+            Remove(prog + @"\DefaultIcon", "");
+            Remove(prog + @"\shell\open\command", "");
+            Remove(prog + @"\shell\open");
+            Remove(prog + @"\shell");
+            Remove(prog, "");
         }
 
         private static void RemoveValues(string path, params string[] names)

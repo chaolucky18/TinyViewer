@@ -5,7 +5,7 @@ using System.Threading;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace TinyPicViewer
+namespace TinyViewer
 {
     internal sealed class StaticImage(
         BitmapSource bitmap,

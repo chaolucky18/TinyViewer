@@ -6,13 +6,13 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Threading;
 
-namespace TinyPicViewer
+namespace TinyViewer
 {
     internal static class Program
     {
         private const int CopyData = 0x004A;
-        private const int Tag = 0x54505632;
-        private static readonly string Instance = "TinyPicViewer." + WindowsIdentity.GetCurrent().User.Value;
+        private const int Tag = 0x54565732;
+        private static readonly string Instance = "TinyViewer." + WindowsIdentity.GetCurrent().User.Value;
         internal static string InitialPath { get; private set; }
 
         [STAThread]

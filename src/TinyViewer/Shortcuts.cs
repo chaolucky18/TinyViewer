@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Input;
 
-namespace TinyPicViewer
+namespace TinyViewer
 {
     internal enum ShortcutAction
     {
@@ -13,7 +13,8 @@ namespace TinyPicViewer
         ToggleZoom = 3,
         ToggleDetails = 4,
         OpenSettings = 5,
-        Delete = 6
+        Delete = 6,
+        ToggleAnimationPlayback = 7
     }
 
     internal readonly struct ShortcutBinding(Key key, ModifierKeys modifiers = ModifierKeys.None)
@@ -191,7 +192,7 @@ namespace TinyPicViewer
 
     internal static class ShortcutCatalog
     {
-        internal const int Count = 7;
+        internal const int Count = 8;
 
         internal static readonly ShortcutAction[] Actions =
         [
@@ -201,7 +202,8 @@ namespace TinyPicViewer
             ShortcutAction.ToggleZoom,
             ShortcutAction.ToggleDetails,
             ShortcutAction.OpenSettings,
-            ShortcutAction.Delete
+            ShortcutAction.Delete,
+            ShortcutAction.ToggleAnimationPlayback
         ];
 
         internal static readonly string[] Keys =
@@ -212,7 +214,8 @@ namespace TinyPicViewer
             "ToggleZoom",
             "ToggleDetails",
             "OpenSettings",
-            "Delete"
+            "Delete",
+            "ToggleAnimationPlayback"
         ];
 
         internal static readonly string[] Labels =
@@ -223,7 +226,8 @@ namespace TinyPicViewer
             "适应窗口 / 100% 原始尺寸切换",
             "打开 / 关闭详细信息面板",
             "进入设置",
-            "删除当前图片"
+            "删除当前图片",
+            "动图暂停 / 继续"
         ];
 
         internal static ShortcutBinding[] CreateDefaults() =>
@@ -231,6 +235,7 @@ namespace TinyPicViewer
             ShortcutBinding.None,
             new ShortcutBinding(Key.Left),
             new ShortcutBinding(Key.Right),
+            ShortcutBinding.None,
             ShortcutBinding.None,
             ShortcutBinding.None,
             ShortcutBinding.None,

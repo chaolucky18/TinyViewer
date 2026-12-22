@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
 
-namespace TinyPicViewer
+namespace TinyViewer
 {
     internal static class FileDeletion
     {

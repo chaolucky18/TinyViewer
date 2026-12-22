@@ -8,7 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 
-namespace TinyPicViewer
+namespace TinyViewer
 {
     internal static class ImageFiles
     {

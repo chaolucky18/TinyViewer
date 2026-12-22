@@ -6,7 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Media.Imaging;
 
-namespace TinyPicViewer
+namespace TinyViewer
 {
     internal sealed class ImageDetails
     {

@@ -1,10 +1,10 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $root 'src/TinyPicViewer/TinyPicViewer.csproj'
+$project = Join-Path $root 'src/TinyViewer/TinyViewer.csproj'
 $localDotnet = Join-Path $root '.tools/dotnet/dotnet.exe'
 $dotnet = if (Test-Path -LiteralPath $localDotnet) { $localDotnet } else { 'dotnet' }
-$packagePath = Join-Path $root 'artifacts/TinyPicViewer'
-$packageFiles = @('TinyPicViewer.exe', 'TinyPicViewer.exe.config')
+$packagePath = Join-Path $root 'artifacts/TinyViewer'
+$packageFiles = @('TinyViewer.exe', 'TinyViewer.exe.config', 'TinyViewer.Plugins.dll')
 $buildEnvironment = @{
     DOTNET_CLI_HOME = Join-Path $root '.tools/cli'
     NUGET_PACKAGES = Join-Path $root '.tools/nuget'

@@ -13,7 +13,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
-namespace TinyPicViewer
+namespace TinyViewer
 {
     public partial class MainWindow : Window
     {

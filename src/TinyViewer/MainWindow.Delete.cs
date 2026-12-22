@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 
-namespace TinyPicViewer
+namespace TinyViewer
 {
     public partial class MainWindow
     {

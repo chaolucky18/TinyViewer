@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <AssemblyName>TinyPicViewer</AssemblyName>
+    <AssemblyName>TinyViewer</AssemblyName>
+    <Version>2.0.0</Version>
     <Product>TinyViewer</Product>
     <AssemblyTitle>TinyViewer</AssemblyTitle>
     <Title>TinyViewer</Title>
     <Description>TinyViewer</Description>
     <OutputType>WinExe</OutputType>
-    <StartupObject>TinyPicViewer.Program</StartupObject>
+    <StartupObject>TinyViewer.Program</StartupObject>
     <TargetFramework>net48</TargetFramework>
     <LangVersion>12.0</LangVersion>
     <UseWPF>true</UseWPF>
@@ -16,6 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../TinyViewer.Plugins/TinyViewer.Plugins.csproj" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
 </Project>
