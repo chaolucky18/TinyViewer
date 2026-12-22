@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 1,
+  "id": "tinyviewer.extra-decoders",
+  "name": "扩展图片解码器",
+  "version": "2.0.0",
+  "description": "离线查看 HEIC、HEIF、AVIF、SVG 和相机 RAW 图片。",
+  "author": "TinyViewer",
+  "kind": "decoder",
+  "mode": "dll",
+  "defaultEnabled": true,
+  "entryAssembly": "TinyViewer.Plugin.ExtraDecoders.dll",
+  "entryType": "TinyViewer.Plugin.ExtraDecoders.ExtraDecodersPlugin",
+  "minHostVersion": "2.0.0",
+  "extensions": [
+    ".heic",
+    ".heif",
+    ".avif",
+    ".svg",
+    ".dng",
+    ".cr2",
+    ".cr3",
+    ".nef",
+    ".arw",
+    ".orf",
+    ".rw2",
+    ".raf",
+    ".pef",
+    ".srw"
+  ],
+  "nativeSubdir": "native"
+}

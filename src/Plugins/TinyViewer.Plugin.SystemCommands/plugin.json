@@ -1,0 +1,29 @@
+{
+  "manifestVersion": 1,
+  "id": "tinyviewer.system-commands",
+  "name": "系统外部工具",
+  "version": "2.0.0",
+  "description": "在资源管理器中定位当前图片，或调用系统画图打开。",
+  "author": "TinyViewer",
+  "kind": "command",
+  "mode": "cli",
+  "defaultEnabled": true,
+  "commands": [
+    {
+      "id": "reveal-in-explorer",
+      "label": "在资源管理器中定位文件",
+      "executable": "explorer.exe",
+      "args": ["/select,{file}"],
+      "runMode": "detached",
+      "requireImage": true
+    },
+    {
+      "id": "open-in-mspaint",
+      "label": "用系统画图打开",
+      "executable": "mspaint.exe",
+      "args": ["{file}"],
+      "runMode": "detached",
+      "requireImage": true
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+param([switch]$IncludeExtra)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'src/TinyViewer/TinyViewer.csproj'
@@ -22,34 +23,46 @@ try {
         [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
     }
 
-    & $dotnet restore $project --configfile (Join-Path $root 'NuGet.Config')
-    if ($LASTEXITCODE -ne 0) {
-        throw "Restore failed with exit code $LASTEXITCODE."
+    $plugins = @('Histogram','CanvasTools','WicExtraDecoders')
+    if ($IncludeExtra) { $plugins += 'ExtraDecoders' }
+    $projects = @($project)
+    foreach ($name in $plugins) {
+        $projects += Join-Path $root "src/Plugins/TinyViewer.Plugin.$name/TinyViewer.Plugin.$name.csproj"
     }
-    & $dotnet build $project --configuration Release --no-restore
-    if ($LASTEXITCODE -ne 0) {
-        throw "Build failed with exit code $LASTEXITCODE."
+    foreach ($target in $projects) {
+        & $dotnet build $target -c Release -warnaserror -p:NuGetAudit=false --configfile (Join-Path $root 'NuGet.Config')
+        if ($LASTEXITCODE) { throw "Build failed: $target" }
     }
-
     $buildOutput = Join-Path (Split-Path -Parent $project) 'bin/Release/net48'
-    $unpackaged = Get-ChildItem -LiteralPath $buildOutput -Force |
-        Where-Object { $_.PSIsContainer -or ($_.Extension -ne '.pdb' -and $_.Name -ne 'settings.json' -and $_.Name -notin $packageFiles) }
-    if ($unpackaged) {
-        throw "Review the portable package file list before shipping these build outputs: $($unpackaged.Name -join ', ')."
+    $files = @{}
+    foreach ($file in $packageFiles) { $files[$file] = Join-Path $buildOutput $file }
+    foreach ($name in 'Histogram','CanvasTools','WicExtraDecoders','SystemCommands') {
+        $dir = Join-Path $root "src/Plugins/TinyViewer.Plugin.$name"
+        $manifest = Join-Path $dir 'plugin.json'
+        $info = Get-Content $manifest -Encoding UTF8 -Raw | ConvertFrom-Json
+        if ($info.id -notmatch '^tinyviewer\.[a-z-]+$') { throw "Invalid id $name" }
+        $folder = "plugins\$($info.id)"
+        $files["$folder\plugin.json"] = $manifest
+        if ($name -ne 'SystemCommands') {
+            $dll = "TinyViewer.Plugin.$name.dll"
+            if ($info.entryAssembly -ne $dll) { throw "Invalid entry $name" }
+            $files["$folder\$dll"] = Join-Path $dir "bin/Release/net48/$dll"
+        }
     }
-
-    New-Item -ItemType Directory -Path $packagePath -Force | Out-Null
-    $unexpected = Get-ChildItem -LiteralPath $packagePath -Force |
-        Where-Object { $_.PSIsContainer -or ($_.Name -notin $packageFiles -and $_.Name -ne 'settings.json') }
-    if ($unexpected) {
-        throw "Unexpected files in $packagePath."
+    if (Test-Path $packagePath) {
+        foreach ($item in Get-ChildItem $packagePath -File -Force -Recurse) {
+            if ($item.FullName -eq (Join-Path $packagePath "settings.json")) { continue }
+            if (!$files.ContainsKey($item.FullName.Substring($packagePath.Length+1))) {
+                throw "Move unexpected file before building: $($item.FullName)"
+            }
+        }
     }
-
-    foreach ($file in $packageFiles) {
-        Copy-Item -LiteralPath (Join-Path $buildOutput $file) -Destination $packagePath -Force
+    foreach ($entry in $files.GetEnumerator()) {
+        $dest = Join-Path $packagePath $entry.Key
+        New-Item -ItemType Directory -Path (Split-Path $dest) -Force | Out-Null
+        Copy-Item -LiteralPath $entry.Value -Destination $dest -Force
     }
-
-    $bytes = (Get-ChildItem -LiteralPath $packagePath -File -Force |
+    $bytes = (Get-ChildItem -LiteralPath $packagePath -File -Force -Recurse |
         Measure-Object -Property Length -Sum).Sum
     if ($bytes -gt 10000000) {
         throw "Portable build exceeds 10 MB ($bytes bytes)."

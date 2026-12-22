@@ -12,10 +12,66 @@ namespace TinyViewer
 {
     internal static class ImageFiles
     {
-        private static readonly string[] Extensions = [".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp"];
-        internal static string Filter => "图片文件|" + string.Join(";", Extensions.Select(extension => "*" + extension));
-        internal static bool Supported(string path) =>
-            Extensions.Any(extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+        internal static readonly string[] CoreExtensions = [".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp"];
+        private static volatile string[] activeExtensions = CoreExtensions;
+
+        internal static IReadOnlyList<string> ActiveExtensions => activeExtensions;
+
+        internal static string Filter =>
+            "图片文件|" + string.Join(";", activeExtensions.Select(extension => "*" + extension));
+
+        internal static bool IsCoreExtension(string pathOrExtension) =>
+            !string.IsNullOrEmpty(pathOrExtension) &&
+            CoreExtensions.Any(extension => pathOrExtension.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+
+        internal static bool Supported(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+            string[] current = activeExtensions;
+            for (int i = 0; i < current.Length; i++)
+            {
+                if (path.EndsWith(current[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        internal static void SetPluginExtensions(IEnumerable<string> pluginExtensions)
+        {
+            if (pluginExtensions == null)
+            {
+                activeExtensions = CoreExtensions;
+                return;
+            }
+
+            var merged = new List<string>(CoreExtensions);
+            var seen = new HashSet<string>(CoreExtensions, StringComparer.OrdinalIgnoreCase);
+            var extras = new List<string>();
+            foreach (string raw in pluginExtensions)
+            {
+                if (string.IsNullOrWhiteSpace(raw))
+                {
+                    continue;
+                }
+                string ext = raw.Trim().ToLowerInvariant();
+                if (!ext.StartsWith(".", StringComparison.Ordinal))
+                {
+                    ext = "." + ext;
+                }
+                if (seen.Add(ext))
+                {
+                    extras.Add(ext);
+                }
+            }
+            extras.Sort(StringComparer.OrdinalIgnoreCase);
+            merged.AddRange(extras);
+            activeExtensions = merged.ToArray();
+        }
 
         internal static bool Missing(string path)
         {

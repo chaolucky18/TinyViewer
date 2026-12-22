@@ -23,6 +23,9 @@ namespace TinyViewer
         private volatile bool hasAlpha;
         private readonly object gate = new();
         private readonly int[] delays;
+        private readonly int[] frameStartMs;
+        internal int TotalDurationMs => frameStartMs[FrameCount];
+        internal int GetFrameStartMs(int index) => frameStartMs[index];
         private CachedFrame[] cache;
         private byte[] firstPixels;
         private int[] expanded;
@@ -52,6 +55,7 @@ namespace TinyViewer
             DecodeHeight = outputHeight;
             int count = decoder.Frames.Count;
             delays = new int[count];
+            frameStartMs = new int[count + 1];
             LoopCount = gif ? GifPlays(decoder.Metadata) : Number(decoder.Metadata, "/ANIM/LoopCount");
             for (int i = 0; i < count; i++)
             {
@@ -67,6 +71,7 @@ namespace TinyViewer
                 int delay = Number(meta, gif ? "/grctlext/Delay" : "/ANMF/FrameDuration");
                 int ms = gif ? delay * 10 : delay;
                 delays[i] = ms <= 10 ? 100 : ms;
+                frameStartMs[i + 1] = checked(frameStartMs[i] + delays[i]);
             }
 
             source = new FrameSource(this, decoder, stream, gif);
@@ -389,6 +394,7 @@ namespace TinyViewer
             private bool initialRead = true;
             private byte[] scratch = [];
             private byte[] backup = [];
+            private bool canvasDirty;
             private int cursor = -1;
             private Int32Rect previousRect;
             private int previousDisposal;
@@ -416,18 +422,22 @@ namespace TinyViewer
                 }
                 else
                 {
-                    if (target <= cursor || cursor < 0)
+                    if (canvasDirty || target <= cursor || cursor < 0)
                     {
                         cursor = -1;
                         previousDisposal = 0;
                         Array.Clear(canvas, 0, canvas.Length);
+                        canvasDirty = false;
                     }
                     while (cursor < target)
                     {
                         token.ThrowIfCancellationRequested();
+                        // Cancellation can interrupt disposal/compositing before cursor advances.
+                        canvasDirty = true;
                         DisposePrevious();
                         Composite(cursor + 1, token);
                         cursor++;
+                        canvasDirty = false;
                     }
                 }
                 token.ThrowIfCancellationRequested();

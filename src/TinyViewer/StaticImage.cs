@@ -1,12 +1,30 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using TinyViewer.Plugins;
 
 namespace TinyViewer
 {
+    internal sealed class MissingDecoderPluginException : NotSupportedException
+    {
+        internal string Extension { get; }
+        internal bool PluginDisabled { get; }
+
+        internal MissingDecoderPluginException(string extension, bool pluginDisabled)
+            : base(pluginDisabled
+                ? "无法打开：扩展解码插件已禁用，请在「设置 → 插件管理」中启用后重试。"
+                : $"无法打开：当前未安装 {(extension ?? "").ToUpperInvariant()} 解码插件。请下载官方扩展解码包（TinyViewer-ExtraDecoders）并放入 plugins 目录后重试。")
+        {
+            Extension = extension ?? "";
+            PluginDisabled = pluginDisabled;
+        }
+    }
+
     internal sealed class StaticImage(
         BitmapSource bitmap,
         int width,
@@ -14,7 +32,8 @@ namespace TinyViewer
         int orientation,
         string format,
         bool hasAlpha,
-        AnimatedImage animation = null) : IDisposable
+        AnimatedImage animation = null,
+        IDictionary<string, string> extraCameraMetadata = null) : IDisposable
     {
         internal static readonly Guid WebpContainerFormat = new("e094b0e2-67f2-45b3-b0ea-115337ca7cf3");
 
@@ -26,6 +45,7 @@ namespace TinyViewer
         public bool HasAlpha => Animation?.HasAlpha ?? hasAlpha;
         public AnimatedImage Animation { get; } = animation;
         public bool IsAnimated => Animation != null;
+        public IDictionary<string, string> ExtraCameraMetadata { get; } = extraCameraMetadata;
         public int DecodedWidth => Animation?.DecodeWidth ?? (Orientation >= 5 ? Bitmap.PixelHeight : Bitmap.PixelWidth);
         public int DecodedHeight => Animation?.DecodeHeight ?? (Orientation >= 5 ? Bitmap.PixelWidth : Bitmap.PixelHeight);
         public long MemoryBytes => Animation?.EstimatedMemoryBytes
@@ -42,6 +62,10 @@ namespace TinyViewer
             bool allowAnimation = true)
         {
             cancellation.ThrowIfCancellationRequested();
+            if (!ImageFiles.IsCoreExtension(path))
+            {
+                return DecodeWithPlugin(path, availableWidth, availableHeight, cancellation, budget);
+            }
             var stream = new FileStream(ImageFiles.Access(path), FileMode.Open, FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete);
             bool ownershipTransferred = false;
@@ -131,6 +155,128 @@ namespace TinyViewer
                     stream.Dispose();
                 }
             }
+        }
+
+        private static StaticImage DecodeWithPlugin(
+            string path,
+            double availableWidth,
+            double availableHeight,
+            CancellationToken cancellation,
+            long budget)
+        {
+            // Verify file readability before attributing failure to missing/faulted plugins.
+            using (new FileStream(ImageFiles.Access(path), FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete))
+            {
+            }
+
+            cancellation.ThrowIfCancellationRequested();
+            string ext = (Path.GetExtension(path) ?? "").ToLowerInvariant();
+            int maxWidth = ClampTargetDimension(availableWidth);
+            int maxHeight = ClampTargetDimension(availableHeight);
+            long effectiveBudget = budget == long.MaxValue
+                ? AnimatedImage.CacheBudgetBytes
+                : Math.Min(budget, AnimatedImage.CacheBudgetBytes);
+
+            bool ok = PluginManager.Current.TryDecode(
+                path, ext, maxWidth, maxHeight, effectiveBudget, cancellation,
+                out DecodedImageResult decoded, out bool pluginDisabled, out bool pluginFaulted);
+
+            cancellation.ThrowIfCancellationRequested();
+            if (!ok || decoded?.Bitmap == null)
+            {
+                if (pluginDisabled || PluginManager.IsKnownHeavyExtension(ext))
+                {
+                    throw new MissingDecoderPluginException(ext, pluginDisabled);
+                }
+                if (pluginFaulted)
+                {
+                    throw new NotSupportedException("解码插件运行异常，已安全隔离。");
+                }
+                throw new NotSupportedException();
+            }
+
+            BitmapSource bitmap = decoded.Bitmap;
+            if (bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0)
+            {
+                throw new InvalidDataException("The decoded image dimensions are invalid.");
+            }
+            if (!bitmap.IsFrozen && bitmap.CanFreeze)
+            {
+                bitmap.Freeze();
+            }
+
+            long bytesPerPixel = Math.Max(4, (bitmap.Format.BitsPerPixel + 7) / 8);
+            long pixelBytes = (long)bitmap.PixelWidth * bitmap.PixelHeight * bytesPerPixel;
+            if (budget != long.MaxValue && pixelBytes > budget)
+            {
+                return null;
+            }
+            if (pixelBytes > AnimatedImage.CacheBudgetBytes)
+            {
+                bitmap = DownscaleToMemoryBudget(bitmap, AnimatedImage.CacheBudgetBytes, cancellation);
+            }
+
+            int orientation = decoded.Orientation is >= 1 and <= 8 ? decoded.Orientation : 1;
+            int origW = decoded.OriginalWidth > 0 ? decoded.OriginalWidth : bitmap.PixelWidth;
+            int origH = decoded.OriginalHeight > 0 ? decoded.OriginalHeight : bitmap.PixelHeight;
+            string formatName = !string.IsNullOrWhiteSpace(decoded.FormatDisplayName)
+                ? decoded.FormatDisplayName.Trim()
+                : ext.TrimStart('.').ToUpperInvariant();
+            if (string.IsNullOrEmpty(formatName))
+            {
+                formatName = "IMAGE";
+            }
+
+            return new StaticImage(
+                bitmap,
+                origW,
+                origH,
+                orientation,
+                formatName,
+                decoded.HasAlpha,
+                animation: null,
+                extraCameraMetadata: decoded.ExtraCameraMetadata);
+        }
+
+        private static int ClampTargetDimension(double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value) || value <= 1)
+            {
+                return 1;
+            }
+            return value > 32768 ? 32768 : (int)Math.Ceiling(value);
+        }
+
+        private static BitmapSource DownscaleToMemoryBudget(
+            BitmapSource source,
+            long budgetBytes,
+            CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            long maxPixels = Math.Max(1, budgetBytes / 4);
+            double currentPixels = (double)source.PixelWidth * source.PixelHeight;
+            double scale = Math.Sqrt(maxPixels / currentPixels) * 0.98;
+            if (scale >= 1.0)
+            {
+                scale = 0.98;
+            }
+
+            var scaled = new TransformedBitmap(source, new ScaleTransform(scale, scale));
+            BitmapSource bgra = scaled.Format == PixelFormats.Bgra32
+                ? (BitmapSource)scaled
+                : new FormatConvertedBitmap(scaled, PixelFormats.Bgra32, null, 0);
+
+            int w = Math.Max(1, bgra.PixelWidth);
+            int h = Math.Max(1, bgra.PixelHeight);
+            int stride = checked(w * 4);
+            byte[] pixels = new byte[checked(stride * h)];
+            cancellation.ThrowIfCancellationRequested();
+            bgra.CopyPixels(pixels, stride, 0);
+
+            BitmapSource materialized = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+            materialized.Freeze();
+            return materialized;
         }
 
         // Older WIC extensions can return patches, including a partial frame zero.

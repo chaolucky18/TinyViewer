@@ -1,0 +1,14 @@
+{
+  "manifestVersion": 1,
+  "id": "tinyviewer.histogram",
+  "name": "色彩直方图",
+  "version": "2.0.0",
+  "description": "在右侧详细信息面板展示当前图像的 RGB 叠加与亮度直方图。",
+  "author": "TinyViewer",
+  "kind": "detail-panel",
+  "mode": "dll",
+  "defaultEnabled": true,
+  "entryAssembly": "TinyViewer.Plugin.Histogram.dll",
+  "entryType": "TinyViewer.Plugin.Histogram.HistogramPlugin",
+  "minHostVersion": "2.0.0"
+}

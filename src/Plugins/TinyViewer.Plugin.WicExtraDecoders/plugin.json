@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 1,
+  "id": "tinyviewer.wic-extra-decoders",
+  "name": "轻量扩展格式解码器",
+  "version": "2.0.0",
+  "description": "使用 Windows 本机 WIC 支持 ICO、TIFF 格式解码。",
+  "author": "TinyViewer",
+  "kind": "decoder",
+  "mode": "dll",
+  "defaultEnabled": true,
+  "entryAssembly": "TinyViewer.Plugin.WicExtraDecoders.dll",
+  "entryType": "TinyViewer.Plugin.WicExtraDecoders.WicExtraDecoderPlugin",
+  "minHostVersion": "2.0.0",
+  "extensions": [".ico", ".tif", ".tiff"]
+}

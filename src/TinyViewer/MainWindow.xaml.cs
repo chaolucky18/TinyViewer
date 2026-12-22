@@ -9,8 +9,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace TinyViewer
@@ -36,14 +34,6 @@ namespace TinyViewer
         private CancellationTokenSource detailsRequest;
         private CancellationTokenSource scanRequest;
         private CancellationTokenSource imageRequest;
-        private CancellationTokenSource animationRequest;
-        private DispatcherTimer animationTimer;
-        private Stopwatch animationClock;
-        private int animationFrame;
-        private int animationPlaysCompleted;
-        private bool animationPaused;
-        private bool animationAdvancing;
-        private long frameDue;
         private bool closing;
         private CancellationTokenSource prefetchRequest;
         private StaticImage currentImage;
@@ -54,6 +44,7 @@ namespace TinyViewer
         {
             Ready,
             Pending,
+            Capped,
             Failed
         }
 
@@ -62,17 +53,19 @@ namespace TinyViewer
             InitializeComponent();
             WindowStartupLocation = WindowStartupLocation.Manual;
             ApplyShortcutHints();
+            InitializePluginHost();
             Canvas.ViewChanged += OnViewChanged;
-            StateChanged += OnStateChanged;
+            InitializeAnimation();
             SizeChanged += (_, _) =>
             {
                 DetailsPanel.MaxWidth = Math.Floor(ActualWidth * 0.52);
-                bool wide = ActualWidth >= 740;
+                bool wide = ActualWidth >= 800;
                 OpenButton.Content = wide ? "打开图片" : null;
                 InfoButton.Content = wide ? "详细信息" : null;
                 SettingsButton.Content = wide ? "设置" : null;
                 DeleteButton.Content = wide ? "删除" : null;
-                FitButton.Content = ActualWidth >= 510 ? "适应窗口" : null;
+                FitButton.Content = ActualWidth >= 580 ? "适应窗口" : null;
+                UpdatePluginToolbarLayout();
             };
             Viewport.SizeChanged += (_, _) =>
                 EmptyOpen.Content = Viewport.ActualWidth < 280 ? "打开图片" : "拖入图片，或点击这里打开";
@@ -101,21 +94,9 @@ namespace TinyViewer
             {
                 OpenImage(Program.InitialPath);
             }
-        }
-
-        private void OnStateChanged(object sender, EventArgs e)
-        {
-            if (currentImage?.Animation == null)
-            {
-                return;
-            }
-            if (WindowState == WindowState.Minimized)
-            {
-                PauseAnimation();
-            }
             else
             {
-                ResumeAnimation();
+                ScheduleIdlePluginInit();
             }
         }
 
@@ -176,11 +157,13 @@ namespace TinyViewer
 
         private static string GetDropPath(IDataObject data) =>
             (data.GetData(DataFormats.FileDrop) as string[])?.FirstOrDefault(path =>
-                ImageFiles.Supported(path) && File.Exists(ImageFiles.Access(path)));
+                (ImageFiles.Supported(path) || TinyViewer.Plugins.PluginManager.IsKnownHeavyExtension(path)) &&
+                File.Exists(ImageFiles.Access(path)));
 
         private void OnDragOver(object sender, DragEventArgs e)
         {
-            e.Effects = (e.Data.GetData(DataFormats.FileDrop) as string[])?.Any(ImageFiles.Supported) == true
+            e.Effects = (e.Data.GetData(DataFormats.FileDrop) as string[])?.Any(path =>
+                ImageFiles.Supported(path) || TinyViewer.Plugins.PluginManager.IsKnownHeavyExtension(path)) == true
                 ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         }
@@ -203,6 +186,7 @@ namespace TinyViewer
             InfoMenu.Header = show ? "关闭详细信息面板" : "打开详细信息面板";
             ResetDetails();
             if (show && displayFinished) detailsTask = ReadDetails();
+            OnDetailsPanelVisibilityChanged(show);
         }
 
         private void ResetDetails()
@@ -230,12 +214,22 @@ namespace TinyViewer
             {
                 var details = await detailsLane.Run(() => ImageDetails.Read(path, token), token);
                 if (!token.IsCancellationRequested && currentPath == path && DetailsPanel.Visibility == Visibility.Visible)
+                {
+                    MergeExtraCameraMetadata(details);
                     ShowDetails(details);
+                }
             }
             catch (OperationCanceledException) { }
             catch (Exception error)
             {
                 Trace.TraceInformation("Metadata unavailable: {0}.", error.GetType().Name);
+                if (!token.IsCancellationRequested && currentPath == path && DetailsPanel.Visibility == Visibility.Visible &&
+                    currentImage?.ExtraCameraMetadata != null)
+                {
+                    var fallback = new ImageDetails();
+                    MergeExtraCameraMetadata(fallback);
+                    ShowDetails(fallback);
+                }
             }
             finally
             {
@@ -254,6 +248,7 @@ namespace TinyViewer
                 return;
             }
             string canonical = ImageFiles.Canonical(path);
+            EnsurePluginsReadyForPath(canonical);
             Cancel(ref scanRequest);
             paths.Clear();
             pendingSteps = 0;
@@ -335,30 +330,6 @@ namespace TinyViewer
             }
         }
 
-        private void SettingsClicked(object sender, RoutedEventArgs e)
-        {
-            if (dialogOpen) return;
-            dialogOpen = true;
-            try
-            {
-                var dialog = new SettingsDialog(this, AppSettings.Current.CloneShortcuts(), AppSettings.CanWrite());
-                if (dialog.ShowDialog() == true && dialog.ResultShortcuts != null)
-                {
-                    AppSettings.Current.ApplyShortcuts(dialog.ResultShortcuts);
-                    ApplyShortcutHints();
-                    if (!AppSettings.Save())
-                    {
-                        ShowNotice("设置无法保存，快捷键改动仅本次运行生效");
-                        _ = DismissNoticeAfter("设置无法保存，快捷键改动仅本次运行生效", 3500);
-                    }
-                }
-            }
-            finally
-            {
-                EndDialog();
-            }
-        }
-
         private void ApplyShortcutHints()
         {
             AppSettings settings = AppSettings.Current;
@@ -383,6 +354,7 @@ namespace TinyViewer
             ZoomMenu.InputGestureText = settings.GetShortcut(ShortcutAction.ToggleZoom).Format();
             InfoMenu.InputGestureText = settings.GetShortcut(ShortcutAction.ToggleDetails).Format();
             SettingsMenu.InputGestureText = settings.GetShortcut(ShortcutAction.OpenSettings).Format();
+            UpdateAnimationHints();
             DeleteMenu.InputGestureText = settings.GetShortcut(ShortcutAction.Delete).Format();
         }
 
@@ -408,7 +380,15 @@ namespace TinyViewer
             ModifierKeys mods = Keyboard.Modifiers;
 
             // System keys always take priority.
-            if (key == Key.Escape || key == Key.Tab || key is Key.Enter or Key.Return ||
+            if (key == Key.Escape)
+            {
+                if (HandlePluginEscape())
+                {
+                    e.Handled = true;
+                }
+                return;
+            }
+            if (key == Key.Tab || key is Key.Enter or Key.Return ||
                 ShortcutBinding.IsSystemClose(key, mods) ||
                 (mods & ModifierKeys.Windows) != 0)
             {
@@ -459,6 +439,9 @@ namespace TinyViewer
                     break;
                 case ShortcutAction.OpenSettings:
                     SettingsClicked(this, new RoutedEventArgs());
+                    break;
+                case ShortcutAction.ToggleAnimationPlayback:
+                    ToggleAnimationPlayback();
                     break;
                 case ShortcutAction.Delete:
                     DeleteClicked(this, new RoutedEventArgs());
@@ -591,6 +574,8 @@ namespace TinyViewer
             if (path == null)
             {
                 Canvas.SetImage(null, true);
+                NotifyPluginsImageChanged(reset: true);
+                ScheduleIdlePluginInit();
                 return;
             }
 
@@ -602,7 +587,20 @@ namespace TinyViewer
             {
                 if (!ImageFiles.Supported(path))
                 {
-                    throw new NotSupportedException();
+                    EnsurePluginsReadyForPath(path);
+                    if (!ImageFiles.Supported(path))
+                    {
+                        if (File.Exists(ImageFiles.Access(path)) &&
+                            pluginManager.TryBuildMissingDecoderException(path, out MissingDecoderPluginException missing))
+                        {
+                            throw missing;
+                        }
+                        if (!File.Exists(ImageFiles.Access(path)))
+                        {
+                            throw new FileNotFoundException("Image file not found.", path);
+                        }
+                        throw new NotSupportedException();
+                    }
                 }
                 while (true)
                 {
@@ -648,6 +646,7 @@ namespace TinyViewer
             displayFinished = true;
             detailsTask = ReadDetails();
             StartPrefetch();
+            ScheduleIdlePluginInit();
         }
 
         private void ApplyLoadedImage(ImagePreview result, bool reset = true)
@@ -663,6 +662,7 @@ namespace TinyViewer
             {
                 StartAnimation(currentImage.Animation);
             }
+            NotifyPluginsImageChanged(reset);
         }
 
         private void HandleLoadError(string path, Exception exception)
@@ -673,6 +673,7 @@ namespace TinyViewer
             ZoomControls.IsEnabled = ZoomMenu.IsEnabled = false;
             Canvas.SetImage(null, true);
             previous?.Dispose();
+            NotifyPluginsImageChanged(reset: true);
             Trace.TraceWarning("Image load failed ({0}): {1}.", path, exception.GetType().Name);
             DetailStatus.Text = "无";
             bool isWebp = path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase);
@@ -680,6 +681,7 @@ namespace TinyViewer
             {
                 FileNotFoundException or DirectoryNotFoundException => "无法打开：文件已不存在",
                 UnauthorizedAccessException => "无法打开：没有读取权限",
+                MissingDecoderPluginException missing => missing.Message,
                 NotSupportedException when isWebp => "无法打开：当前系统缺少 WebP 解码组件或文件已损坏",
                 NotSupportedException => "无法打开：格式不受支持或文件已损坏",
                 OutOfMemoryException => "无法打开：图片尺寸过大或可用内存不足",
@@ -715,6 +717,8 @@ namespace TinyViewer
             await Task.Delay(70);
             foreach (string path in new[] { next, previous })
             {
+                // A sibling file must not cause a decoder DLL to load before the user opens it.
+                if (!ImageFiles.IsCoreExtension(path)) continue;
                 if (token.IsCancellationRequested || previews.ContainsKey(path))
                 {
                     return;
@@ -749,138 +753,6 @@ namespace TinyViewer
                 catch (Exception exception)
                 {
                     Trace.TraceInformation("Prefetch skipped: {0}.", exception.GetType().Name);
-                }
-            }
-        }
-
-        private void StartAnimation(AnimatedImage animation)
-        {
-            StopAnimation();
-            animationRequest = new CancellationTokenSource();
-            animation.StartFilling();
-            animationFrame = 0;
-            animationPlaysCompleted = 0;
-            animationPaused = WindowState == WindowState.Minimized;
-            animationClock = new Stopwatch();
-            frameDue = animation.GetDelayMs(0);
-            animationTimer = new DispatcherTimer(DispatcherPriority.Render)
-            {
-                Interval = TimeSpan.FromMilliseconds(animation.GetDelayMs(0))
-            };
-            animationTimer.Tick += OnAnimationTick;
-            if (!animationPaused)
-            {
-                animationClock.Start();
-                animationTimer.Start();
-            }
-        }
-
-        private void PauseAnimation()
-        {
-            if (animationTimer != null && !animationPaused)
-            {
-                animationPaused = true;
-                animationClock.Stop();
-                animationTimer.Stop();
-            }
-        }
-
-        private void ResumeAnimation()
-        {
-            if (animationTimer != null && animationPaused)
-            {
-                animationPaused = false;
-                animationClock.Start();
-                if (!animationAdvancing)
-                {
-                    ScheduleFrame();
-                }
-            }
-        }
-
-        private void ScheduleFrame()
-        {
-            animationTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, frameDue - animationClock.ElapsedMilliseconds));
-            animationTimer.Start();
-        }
-
-        private void StopAnimation()
-        {
-            if (animationTimer != null)
-            {
-                animationTimer.Stop();
-                animationTimer.Tick -= OnAnimationTick;
-                animationTimer = null;
-            }
-            Cancel(ref animationRequest);
-            animationClock = null;
-            animationPaused = false;
-            animationAdvancing = false;
-            animationFrame = 0;
-            animationPlaysCompleted = 0;
-        }
-
-        private async void OnAnimationTick(object sender, EventArgs e)
-        {
-            AnimatedImage animation = currentImage?.Animation;
-            if (sender != animationTimer || animation == null || animationRequest == null || animationAdvancing || animationPaused)
-            {
-                return;
-            }
-            animationTimer.Stop();
-            animationAdvancing = true;
-            CancellationToken token = animationRequest.Token;
-
-            try
-            {
-                int nextFrame = animationFrame + 1;
-                if (nextFrame >= animation.FrameCount)
-                {
-                    animationPlaysCompleted++;
-                    if (animation.LoopCount > 0 && animationPlaysCompleted >= animation.LoopCount)
-                    {
-                        StopAnimation();
-                        animation.Dispose();
-                        return;
-                    }
-                    nextFrame = 0;
-                }
-
-                BitmapSource bitmap = await animation.GetFrameAsync(nextFrame, token);
-                if (token.IsCancellationRequested || currentImage?.Animation != animation || bitmap == null)
-                {
-                    return;
-                }
-
-                animationFrame = nextFrame;
-                Canvas.UpdateFrame(bitmap);
-
-                // Accumulate deadlines, limiting catch-up after a prolonged decoder/UI stall.
-                frameDue = Math.Max(frameDue, animationClock.ElapsedMilliseconds - 50) + animation.GetDelayMs(nextFrame);
-                if (!animationPaused)
-                {
-                    ScheduleFrame();
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // Switched images or closed.
-            }
-            catch (Exception exception)
-            {
-                if (!token.IsCancellationRequested)
-                {
-                    Trace.TraceWarning("Animation playback failed: {0}.", exception.GetType().Name);
-                    StopAnimation();
-                    animation.Dispose();
-                    ShowNotice("无法继续播放：动图损坏或可用内存不足");
-                }
-            }
-            finally
-            {
-                if (!token.IsCancellationRequested)
-                {
-                    animationAdvancing = false;
                 }
             }
         }
@@ -938,10 +810,17 @@ namespace TinyViewer
                 StaticImage previous = currentImage;
                 currentImage = result.Image;
                 Canvas.SetImage(currentImage, false);
+                if (previous != null &&
+                    currentImage.DecodedWidth <= previous.DecodedWidth &&
+                    currentImage.DecodedHeight <= previous.DecodedHeight)
+                {
+                    upgradeState = UpgradeState.Capped;
+                }
                 if (previous != currentImage)
                 {
                     previous?.Dispose();
                 }
+                NotifyPluginsImageChanged(reset: false);
             }
             catch (DecodeSupersededException)
             {
@@ -1010,6 +889,7 @@ namespace TinyViewer
             currentImage?.Dispose();
             currentImage = null;
             Canvas.SetImage(null, true);
+            DisposePlugins();
             base.OnClosed(e);
         }
 

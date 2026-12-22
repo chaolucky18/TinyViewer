@@ -6,8 +6,12 @@
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner" Width="640" MaxWidth="640" SizeToContent="Height"
         Language="zh-CN" FontFamily="Microsoft YaHei UI" FontSize="14"
-        Background="#272B32" Foreground="{StaticResource TextBrush}" UseLayoutRounding="True">
+        Background="#272B32" Foreground="#F2F5FA" UseLayoutRounding="True">
     <Window.Resources>
+        <SolidColorBrush x:Key="TextBrush" Color="#F2F5FA"/>
+        <SolidColorBrush x:Key="MutedTextBrush" Color="#AAB2BF"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#75CAFF"/>
+
         <Style x:Key="DialogButton" TargetType="Button">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
             <Setter Property="Background" Value="#383C44"/>
@@ -40,6 +44,13 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="CompactDialogButton" TargetType="Button" BasedOn="{StaticResource DialogButton}">
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+
         <Style x:Key="PrimaryDialogButton" TargetType="Button" BasedOn="{StaticResource DialogButton}">
             <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
             <Setter Property="Foreground" Value="#092235"/>
@@ -69,6 +80,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
         <Style x:Key="KeyCaptureButton" TargetType="Button">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
             <Setter Property="Background" Value="#171A20"/>
@@ -98,6 +110,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
         <Style x:Key="ClearKeyButton" TargetType="Button">
             <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -129,6 +142,84 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="DarkRadioButton" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border Background="Transparent" Padding="0,3">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Grid Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
+                                    <Ellipse x:Name="OuterRing" Fill="#171A20" Stroke="#606A78" StrokeThickness="1.4"/>
+                                    <Ellipse x:Name="InnerDot" Width="8" Height="8" Fill="{StaticResource AccentBrush}" Visibility="Collapsed"/>
+                                </Grid>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="OuterRing" Property="Stroke" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="InnerDot" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="OuterRing" Property="Stroke" Value="#99D8FF"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="OuterRing" Property="Stroke" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="OuterRing" Property="StrokeThickness" Value="2"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DarkCheckBox" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border Background="Transparent" Padding="0,2">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border x:Name="Box" Width="17" Height="17" CornerRadius="4"
+                                        Background="#171A20" BorderBrush="#606A78" BorderThickness="1.3">
+                                    <Path x:Name="CheckMark" Data="M3,8.5 L6.5,12 L13,4.5"
+                                          Stroke="#092235" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Visibility="Collapsed"/>
+                                </Border>
+                                <ContentPresenter VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#99D8FF"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Border BorderThickness="1" BorderBrush="#48505C" Background="#272B32">
@@ -151,7 +242,8 @@
                         <Button x:Name="SaveButton" Style="{StaticResource PrimaryDialogButton}" Content="保存"
                                 Click="SaveClicked"/>
                     </StackPanel>
-                    <TextBlock Text="快捷键与窗口状态保存在程序所在文件夹（settings.json）"
+                    <TextBlock x:Name="FooterHintText"
+                               Text="快捷键、窗口状态与插件启停状态保存在所选位置的 settings.json"
                                FontSize="12" Foreground="{StaticResource MutedTextBrush}"
                                VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
                 </DockPanel>
@@ -174,14 +266,14 @@
             <!-- 主内容 -->
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="22,4,22,16">
-                    <!-- 默认看图程序区 -->
+                    <!-- 1. 默认看图程序区 -->
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                         <Button x:Name="RegisterButton" Style="{StaticResource DialogButton}"
                                 Content="设为默认看图程序" Margin="0,0,8,0" Click="RegisterClicked"/>
                         <Button x:Name="UnregisterButton" Style="{StaticResource DialogButton}"
                                 Content="取消关联" Click="UnregisterClicked"/>
                     </StackPanel>
-                    <TextBlock Text="登记 JPG、PNG、BMP、GIF、WebP 后打开 Windows“默认应用”页，请在系统中确认绑定。"
+                    <TextBlock Text="登记 JPG、PNG、BMP、GIF、WebP 为 TinyViewer 关联格式（同时清理旧版 TinyPicViewer 残留），随后打开 Windows“默认应用”页请确认绑定。"
                                FontSize="13" Foreground="#C2C9D3" TextWrapping="Wrap" Margin="0,2"/>
                     <TextBlock Text="登记的是程序当前所在路径；若日后移动程序文件夹位置，需重新点击此入口登记。"
                                FontSize="13" Foreground="#C2C9D3" TextWrapping="Wrap" Margin="0,2"/>
@@ -191,7 +283,43 @@
                     <!-- 分隔线 -->
                     <Border Height="1" Background="#1CFFFFFF" Margin="0,14,0,12"/>
 
-                    <!-- 自定义快捷键区 -->
+                    <!-- 2. 配置文件位置区 -->
+                    <TextBlock Text="配置文件位置" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <StackPanel Margin="0,0,0,6">
+                        <RadioButton x:Name="AppDirectoryRadio" GroupName="SettingsLocationGroup"
+                                     Style="{StaticResource DarkRadioButton}"
+                                     Content="软件同级目录（便携模式）"
+                                     Checked="LocationRadioChanged"/>
+                        <RadioButton x:Name="UserProfileRadio" GroupName="SettingsLocationGroup"
+                                     Style="{StaticResource DarkRadioButton}"
+                                     Content="用户家目录（%APPDATA%\TinyViewer）"
+                                     Margin="0,3,0,0"
+                                     Checked="LocationRadioChanged"/>
+                    </StackPanel>
+                    <Border Background="#171A20" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ConfigPathText" Grid.Column="0" IsReadOnly="True"
+                                     Background="Transparent" BorderThickness="0" Padding="0"
+                                     Foreground="{StaticResource MutedTextBrush}"
+                                     FontFamily="Consolas, Microsoft YaHei UI" FontSize="12"
+                                     TextWrapping="Wrap" VerticalAlignment="Center"
+                                     AutomationProperties.Name="配置文件完整路径"/>
+                            <Button x:Name="CopyPathButton" Grid.Column="1" Style="{StaticResource CompactDialogButton}"
+                                    Content="复制路径" Margin="10,0,0,0" VerticalAlignment="Center"
+                                    Click="CopyPathClicked"/>
+                        </Grid>
+                    </Border>
+                    <TextBlock x:Name="LocationHintText" FontSize="12" Foreground="#A1DCFF"
+                               TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed"/>
+
+                    <!-- 分隔线 -->
+                    <Border Height="1" Background="#1CFFFFFF" Margin="0,14,0,12"/>
+
+                    <!-- 3. 自定义快捷键区 -->
                     <DockPanel Margin="0,0,0,4">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <Button x:Name="RestoreButton" Style="{StaticResource DialogButton}"
@@ -216,6 +344,25 @@
                     </Grid>
                     <Border Height="1" Background="#1CFFFFFF"/>
                     <StackPanel x:Name="ShortcutRows"/>
+
+                    <!-- 分隔线 -->
+                    <Border Height="1" Background="#1CFFFFFF" Margin="0,14,0,12"/>
+
+                    <!-- 4. 插件管理区 -->
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock x:Name="PluginCountText" DockPanel.Dock="Right" FontSize="12"
+                                   Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Text="插件管理" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <Border x:Name="PluginEmptyBorder" Background="#1D2026" BorderBrush="#1CFFFFFF"
+                            BorderThickness="1" CornerRadius="6" Padding="12,10" Visibility="Collapsed">
+                        <TextBlock x:Name="PluginListEmptyText" Text="当前未安装任何插件"
+                                   FontSize="13" Foreground="{StaticResource MutedTextBrush}"/>
+                    </Border>
+                    <StackPanel x:Name="PluginRows"/>
+                    <TextBlock Text="插件启停状态将在点击「保存」后生效；解码格式变更即时同步至浏览列表。"
+                               FontSize="12" Foreground="{StaticResource MutedTextBrush}"
+                               TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>

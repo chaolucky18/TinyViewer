@@ -129,6 +129,40 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="PictureSubMenu" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Grid>
+                            <Border x:Name="Item" CornerRadius="5" Background="Transparent" Padding="10,8">
+                                <DockPanel>
+                                    <Path Data="{TemplateBinding Tag}" Style="{StaticResource Icon}" Margin="0,0,12,0" Width="16" Height="16" />
+                                    <TextBlock DockPanel.Dock="Right" Foreground="{StaticResource MutedTextBrush}" Text="▸" Margin="8,0,0,0" />
+                                    <TextBlock Text="{TemplateBinding Header}" />
+                                </DockPanel>
+                            </Border>
+                            <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="2" VerticalOffset="-4"
+                                   IsOpen="{TemplateBinding IsSubmenuOpen}" AllowsTransparency="True"
+                                   Focusable="False" PopupAnimation="Fade">
+                                <Border Background="#292D35" BorderBrush="#26FFFFFF" BorderThickness="1"
+                                        Padding="5" CornerRadius="9" MinWidth="200">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Item" Property="Background" Value="#424C59" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Item" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="DetailValue" TargetType="TextBox">
             <Setter Property="IsReadOnly" Value="True" />
             <Setter Property="IsUndoEnabled" Value="False" />
@@ -171,6 +205,11 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid Grid.ColumnSpan="2" Background="{StaticResource ToolbarBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="10,0,0,0">
                 <Button x:Name="OpenButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource folder}"
                         Content="打开图片" ToolTip="打开图片" AutomationProperties.Name="打开图片" Click="OpenClicked" />
@@ -180,7 +219,7 @@
                 <Button x:Name="NextButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource right}"
                         ToolTip="下一张 (→)" AutomationProperties.Name="下一张" Click="NextClicked" IsEnabled="False" />
             </StackPanel>
-            <Border x:Name="ZoomControls" CornerRadius="8" Background="#191C22" Padding="3" IsEnabled="False"
+            <Border x:Name="ZoomControls" Grid.Column="1" CornerRadius="8" Background="#191C22" Padding="3" IsEnabled="False"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal">
                     <Button x:Name="FitButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource fit}"
@@ -189,7 +228,12 @@
                             Click="ActualSizeClicked" Height="30" FontSize="13" MinWidth="56" />
                 </StackPanel>
             </Border>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,10,0">
+            <StackPanel Orientation="Horizontal" Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,10,0">
+                <StackPanel x:Name="CanvasToolToolbarHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed" />
+                <Button x:Name="CanvasToolOverflowButton" Style="{StaticResource ToolbarButton}" Content="视图工具 ▾"
+                        ToolTip="视图工具" AutomationProperties.Name="视图工具" Click="CanvasToolOverflowClicked"
+                        Visibility="Collapsed" Height="30" FontSize="13" IsEnabled="False" />
+                <Border x:Name="CanvasToolSeparator" Style="{StaticResource Separator}" Visibility="Collapsed" />
                 <Button x:Name="InfoButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource info}" Content="详细信息"
                         AutomationProperties.Name="详细信息" ToolTip="详细信息" Click="ToggleDetails" Focusable="False" />
                 <Button x:Name="SettingsButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource gear}" Content="设置"
@@ -226,17 +270,24 @@
                     <MenuItem Header="上一张" Tag="{StaticResource left}" InputGestureText="←" Click="PreviousClicked" x:Name="PreviousButtonMenu" IsEnabled="False" />
                     <MenuItem Header="下一张" Tag="{StaticResource right}" InputGestureText="→" Click="NextClicked" x:Name="NextButtonMenu" IsEnabled="False" />
                     <MenuItem x:Name="ZoomMenu" Tag="{StaticResource fit}" Click="ToggleClicked" IsEnabled="False" />
+                    <MenuItem x:Name="ViewToolsMenu" Header="视图工具" Style="{StaticResource PictureSubMenu}"
+                              SubmenuOpened="ViewToolsSubmenuOpened" Visibility="Collapsed" IsEnabled="False" />
+                    <MenuItem x:Name="AnimationMenu" Visibility="Collapsed" Click="AnimationClicked" />
                     <MenuItem x:Name="InfoMenu" Header="打开详细信息面板" Tag="{StaticResource info}" Click="ToggleDetails" />
                     <MenuItem x:Name="SettingsMenu" Header="进入设置" Tag="{StaticResource gear}" Click="SettingsClicked" />
+                    <Separator x:Name="ExternalToolsSeparator" Background="#16FFFFFF" Visibility="Collapsed" />
+                    <MenuItem x:Name="ExternalToolsMenu" Header="外部工具" Style="{StaticResource PictureSubMenu}" Visibility="Collapsed" />
                     <Separator Background="#16FFFFFF" />
                     <MenuItem x:Name="DeleteMenu" Header="删除当前图片" Tag="{StaticResource trash}" Foreground="#FFABA3"
                               Focusable="False" Click="DeleteClicked" IsEnabled="False" />
                 </ContextMenu>
             </Grid.ContextMenu>
             <local:ImageCanvas x:Name="Canvas" />
+            <Grid x:Name="PluginOverlayLayer" IsHitTestVisible="False" />
             <Button x:Name="EmptyOpen" Content="拖入图片，或点击这里打开" FontSize="18" Height="56"
                     Padding="18,12" Style="{StaticResource ToolbarButton}" Focusable="True" Background="#242830"
                     HorizontalAlignment="Center" VerticalAlignment="Center" Click="OpenClicked" />
+            <local:AnimationControlBar x:Name="AnimationBar" Panel.ZIndex="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16,0,16,18" />
             <Border x:Name="NoticeHost" Visibility="Collapsed" Background="#E0181B21" BorderBrush="#26FFFFFF"
                     BorderThickness="1" CornerRadius="24" Padding="20,10" Margin="24"
                     HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
@@ -280,6 +331,7 @@
                             <TextBlock Text="GPS 经纬度" />
                         </StackPanel>
                         <ItemsControl x:Name="GpsRows" ItemTemplate="{StaticResource DetailRow}" />
+                        <StackPanel x:Name="DetailPluginSectionsHost" Visibility="Collapsed" />
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>

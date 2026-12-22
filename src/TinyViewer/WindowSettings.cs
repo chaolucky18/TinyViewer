@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -9,9 +8,21 @@ using System.Windows.Media;
 
 namespace TinyViewer
 {
+    internal enum SettingsLocation
+    {
+        AppDirectory = 0,  // <TinyViewer.exe 所在目录>\settings.json（便携模式）
+        UserProfile = 1    // %APPDATA%\TinyViewer\settings.json（用户家目录）
+    }
+
     internal sealed class AppSettings
     {
-        private static string settingsPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.json");
+        internal const int CurrentSchemaVersion = 2;
+        private const long MaxSettingsBytes = 262144;
+
+        private static string appDirectoryOverride;
+        private static string userProfileDirectoryOverride;
+        private static string explicitFilePath;
+        private static SettingsLocation? activeLocation;
         private static AppSettings current;
 
         internal bool HasWindowPlacement { get; set; }
@@ -22,20 +33,99 @@ namespace TinyViewer
         internal bool Maximized { get; set; }
 
         internal ShortcutBinding[] Shortcuts { get; private set; } = ShortcutCatalog.CreateDefaults();
+        internal Dictionary<string, bool> PluginStates { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        internal static string AppDirectoryOverride
+        {
+            get => appDirectoryOverride;
+            set
+            {
+                appDirectoryOverride = string.IsNullOrWhiteSpace(value) ? null : value;
+                if (string.IsNullOrEmpty(explicitFilePath))
+                {
+                    activeLocation = null;
+                    current = null;
+                }
+            }
+        }
+
+        internal static string UserProfileDirectoryOverride
+        {
+            get => userProfileDirectoryOverride;
+            set
+            {
+                userProfileDirectoryOverride = string.IsNullOrWhiteSpace(value) ? null : value;
+                if (string.IsNullOrEmpty(explicitFilePath))
+                {
+                    activeLocation = null;
+                    current = null;
+                }
+            }
+        }
+
+        internal static SettingsLocation ActiveLocation
+        {
+            get
+            {
+                if (!activeLocation.HasValue)
+                {
+                    activeLocation = ResolveStartupLocation();
+                }
+                return activeLocation.Value;
+            }
+        }
 
         internal static string FilePath
         {
-            get => settingsPath;
+            get => !string.IsNullOrEmpty(explicitFilePath)
+                ? explicitFilePath
+                : GetPathForLocation(ActiveLocation);
             set
             {
-                settingsPath = value;
+                explicitFilePath = string.IsNullOrWhiteSpace(value) ? null : value;
+                activeLocation = explicitFilePath != null ? InferLocationFromPath(explicitFilePath) : null;
                 current = null;
             }
         }
 
         internal static AppSettings Current => current ??= Load();
 
-        internal static void Reload() => current = Load();
+        internal static void Reload()
+        {
+            if (string.IsNullOrEmpty(explicitFilePath))
+            {
+                activeLocation = ResolveStartupLocation();
+            }
+            current = Load();
+        }
+
+        internal static string GetDirectoryForLocation(SettingsLocation location) =>
+            location == SettingsLocation.UserProfile
+                ? GetUserProfileDirectory()
+                : GetAppDirectory();
+
+        internal static string GetPathForLocation(SettingsLocation location) =>
+            Path.Combine(GetDirectoryForLocation(location), "settings.json");
+
+        internal static SettingsLocation ResolveStartupLocation()
+        {
+            if (!string.IsNullOrEmpty(explicitFilePath))
+            {
+                return InferLocationFromPath(explicitFilePath);
+            }
+
+            if (FileExistsSafe(GetPathForLocation(SettingsLocation.AppDirectory)))
+            {
+                return SettingsLocation.AppDirectory;
+            }
+
+            if (FileExistsSafe(GetPathForLocation(SettingsLocation.UserProfile)))
+            {
+                return SettingsLocation.UserProfile;
+            }
+
+            return SettingsLocation.AppDirectory;
+        }
 
         internal ShortcutBinding[] CloneShortcuts() => (ShortcutBinding[])Shortcuts.Clone();
 
@@ -46,6 +136,42 @@ namespace TinyViewer
         }
 
         internal ShortcutBinding GetShortcut(ShortcutAction action) => Shortcuts[(int)action];
+
+        internal Dictionary<string, bool> ClonePluginStates()
+        {
+            var copy = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, bool> pair in PluginStates)
+            {
+                if (!string.IsNullOrWhiteSpace(pair.Key))
+                {
+                    copy[pair.Key.Trim().ToLowerInvariant()] = pair.Value;
+                }
+            }
+            return copy;
+        }
+
+        internal void ApplyPluginStates(IDictionary<string, bool> updated)
+        {
+            if (updated == null) return;
+            foreach (KeyValuePair<string, bool> pair in updated)
+            {
+                if (string.IsNullOrWhiteSpace(pair.Key)) continue;
+                PluginStates[pair.Key.Trim().ToLowerInvariant()] = pair.Value;
+            }
+        }
+
+        internal bool TryGetPluginState(string pluginId, out bool enabled)
+        {
+            enabled = false;
+            if (string.IsNullOrWhiteSpace(pluginId)) return false;
+            return PluginStates.TryGetValue(pluginId.Trim(), out enabled);
+        }
+
+        internal void SetPluginState(string pluginId, bool enabled)
+        {
+            if (string.IsNullOrWhiteSpace(pluginId)) return;
+            PluginStates[pluginId.Trim().ToLowerInvariant()] = enabled;
+        }
 
         internal bool TryMatchShortcut(System.Windows.Input.Key key, System.Windows.Input.ModifierKeys modifiers, out ShortcutAction action)
         {
@@ -65,13 +191,49 @@ namespace TinyViewer
             return false;
         }
 
-        internal static bool CanWrite()
+        internal static bool CanWrite() => CanWritePath(FilePath);
+
+        internal static bool CanWrite(SettingsLocation location) => CanWritePath(GetPathForLocation(location));
+
+        private static bool CanWritePath(string targetPath)
         {
             try
             {
-                string dir = Path.GetDirectoryName(settingsPath);
+                if (string.IsNullOrWhiteSpace(targetPath)) return false;
+                string accessTarget = ImageFiles.Access(targetPath);
+                if (File.Exists(accessTarget))
+                {
+                    if ((File.GetAttributes(accessTarget) & FileAttributes.ReadOnly) != 0)
+                    {
+                        return false;
+                    }
+                }
+
+                string dir = Path.GetDirectoryName(targetPath);
                 if (string.IsNullOrEmpty(dir)) return false;
-                string probe = ImageFiles.Access(Path.Combine(dir, $".tv-write-{Guid.NewGuid():N}.tmp"));
+
+                string probeDir = dir;
+                while (!string.IsNullOrEmpty(probeDir))
+                {
+                    string accessDir = ImageFiles.Access(probeDir);
+                    if (Directory.Exists(accessDir))
+                    {
+                        break;
+                    }
+                    if (File.Exists(accessDir))
+                    {
+                        return false;
+                    }
+                    string parent = Path.GetDirectoryName(probeDir);
+                    if (string.Equals(parent, probeDir, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                    probeDir = parent;
+                }
+
+                if (string.IsNullOrEmpty(probeDir)) return false;
+                string probe = ImageFiles.Access(Path.Combine(probeDir, $".tv-write-{Guid.NewGuid():N}.tmp"));
                 using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64, FileOptions.DeleteOnClose))
                 {
                 }
@@ -88,10 +250,10 @@ namespace TinyViewer
             var result = new AppSettings();
             try
             {
-                string access = ImageFiles.Access(settingsPath);
+                string access = ImageFiles.Access(FilePath);
                 if (!File.Exists(access)) return result;
                 var info = new FileInfo(access);
-                if (info.Length == 0 || info.Length > 131072) return result;
+                if (info.Length == 0 || info.Length > MaxSettingsBytes) return result;
                 string text = File.ReadAllText(access, Encoding.UTF8);
                 if (JsonUtil.Parse(text) is not Dictionary<string, object> root) return result;
 
@@ -151,6 +313,18 @@ namespace TinyViewer
                     }
                     result.Shortcuts = loaded;
                 }
+
+                if (root.TryGetValue("Plugins", out object pluginsObj) && pluginsObj is Dictionary<string, object> plugins &&
+                    plugins.TryGetValue("States", out object statesObj) && statesObj is Dictionary<string, object> states)
+                {
+                    foreach (KeyValuePair<string, object> entry in states)
+                    {
+                        if (!string.IsNullOrWhiteSpace(entry.Key) && entry.Value is bool enabled)
+                        {
+                            result.PluginStates[entry.Key.Trim().ToLowerInvariant()] = enabled;
+                        }
+                    }
+                }
             }
             catch (Exception)
             {
@@ -162,13 +336,92 @@ namespace TinyViewer
         internal static bool Save()
         {
             AppSettings data = Current;
-            string dir = Path.GetDirectoryName(settingsPath);
+            string targetPath = FilePath;
+            bool createDirectory = string.IsNullOrEmpty(explicitFilePath) && ActiveLocation == SettingsLocation.UserProfile;
+            return WriteAtomic(targetPath, data, createDirectory);
+        }
+
+        internal static bool MigrateAndSave(SettingsLocation targetLocation, out string warningOrError)
+        {
+            warningOrError = null;
+            AppSettings data = Current;
+            SettingsLocation oldLocation = ActiveLocation;
+            string oldPath = FilePath;
+            string targetPath = GetPathForLocation(targetLocation);
+            bool samePath = PathsEqual(oldPath, targetPath);
+
+            if (targetLocation == oldLocation && samePath)
+            {
+                bool ok = WriteAtomic(targetPath, data, createDirectory: targetLocation == SettingsLocation.UserProfile);
+                if (!ok)
+                {
+                    warningOrError = targetLocation == SettingsLocation.AppDirectory
+                        ? "无法写入软件同级目录，设置仅本次运行生效。"
+                        : "无法写入用户家目录，设置仅本次运行生效。";
+                }
+                return ok;
+            }
+
+            // Step 1 & 2: Prepare target directory and atomically write full v2 settings.json.
+            bool createDirectory = targetLocation == SettingsLocation.UserProfile;
+            if (!WriteAtomic(targetPath, data, createDirectory))
+            {
+                // Roll back: leave ActiveLocation, FilePath, and the old settings.json untouched.
+                warningOrError = "无法写入目标配置目录，已保留原配置位置。";
+                return false;
+            }
+
+            // Step 3: Commit active location in memory and remove the old settings.json if present.
+            explicitFilePath = null;
+            activeLocation = targetLocation;
+
+            if (!samePath && FileExistsSafe(oldPath))
+            {
+                try
+                {
+                    File.Delete(ImageFiles.Access(oldPath));
+                }
+                catch (Exception)
+                {
+                    warningOrError = oldLocation == SettingsLocation.AppDirectory
+                        ? "配置已保存至用户家目录，但软件同级目录的旧 settings.json 无法自动删除（可能为只读）。因启动时优先读取同级目录，请手动删除旧文件以免下次启动读取旧配置。"
+                        : "配置已保存至软件同级目录，但未能删除用户家目录的旧 settings.json，您可按需手动清理。";
+                }
+            }
+
+            return true;
+        }
+
+        private static bool WriteAtomic(string targetPath, AppSettings data, bool createDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(targetPath)) return false;
+            string dir = Path.GetDirectoryName(targetPath);
             if (string.IsNullOrEmpty(dir)) return false;
+
+            string accessDir = ImageFiles.Access(dir);
+            try
+            {
+                if (createDirectory)
+                {
+                    if (!Directory.Exists(accessDir))
+                    {
+                        Directory.CreateDirectory(accessDir);
+                    }
+                }
+                else if (!Directory.Exists(accessDir))
+                {
+                    return false;
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
 
             string json = Serialize(data);
             string tempPath = Path.Combine(dir, $"settings.{Guid.NewGuid():N}.tmp");
             string accessTemp = ImageFiles.Access(tempPath);
-            string accessTarget = ImageFiles.Access(settingsPath);
+            string accessTarget = ImageFiles.Access(targetPath);
             try
             {
                 byte[] bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json);
@@ -201,8 +454,9 @@ namespace TinyViewer
 
         private static string Serialize(AppSettings data)
         {
-            var sb = new StringBuilder(512);
+            var sb = new StringBuilder(768);
             sb.Append("{\n");
+            sb.Append("  \"SchemaVersion\": ").Append(CurrentSchemaVersion).Append(",\n");
             if (data.HasWindowPlacement)
             {
                 sb.Append("  \"Window\": {\n");
@@ -220,8 +474,79 @@ namespace TinyViewer
                 sb.Append(JsonUtil.EscapeJson(data.Shortcuts[i].Serialize()));
                 sb.Append(i == ShortcutCatalog.Count - 1 ? "\"\n" : "\",\n");
             }
+            sb.Append("  },\n");
+            sb.Append("  \"Plugins\": {\n");
+            var sortedStates = new SortedDictionary<string, bool>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, bool> pair in data.PluginStates)
+            {
+                if (!string.IsNullOrWhiteSpace(pair.Key))
+                {
+                    sortedStates[pair.Key.Trim().ToLowerInvariant()] = pair.Value;
+                }
+            }
+            if (sortedStates.Count == 0)
+            {
+                sb.Append("    \"States\": {}\n");
+            }
+            else
+            {
+                sb.Append("    \"States\": {\n");
+                int index = 0;
+                int last = sortedStates.Count - 1;
+                foreach (KeyValuePair<string, bool> pair in sortedStates)
+                {
+                    sb.Append("      \"").Append(JsonUtil.EscapeJson(pair.Key)).Append("\": ");
+                    sb.Append(pair.Value ? "true" : "false");
+                    sb.Append(index == last ? "\n" : ",\n");
+                    index++;
+                }
+                sb.Append("    }\n");
+            }
             sb.Append("  }\n}\n");
             return sb.ToString();
+        }
+
+        private static string GetAppDirectory() =>
+            !string.IsNullOrEmpty(appDirectoryOverride)
+                ? appDirectoryOverride
+                : AppDomain.CurrentDomain.BaseDirectory;
+
+        private static string GetUserProfileDirectory() =>
+            !string.IsNullOrEmpty(userProfileDirectoryOverride)
+                ? userProfileDirectoryOverride
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TinyViewer");
+
+        private static SettingsLocation InferLocationFromPath(string path) =>
+            PathsEqual(path, GetPathForLocation(SettingsLocation.UserProfile))
+                ? SettingsLocation.UserProfile
+                : SettingsLocation.AppDirectory;
+
+        private static bool FileExistsSafe(string path)
+        {
+            try
+            {
+                return !string.IsNullOrWhiteSpace(path) && File.Exists(ImageFiles.Access(path));
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private static bool PathsEqual(string pathA, string pathB)
+        {
+            if (string.IsNullOrWhiteSpace(pathA) || string.IsNullOrWhiteSpace(pathB)) return false;
+            try
+            {
+                return string.Equals(
+                    Path.GetFullPath(pathA).TrimEnd('\\', '/'),
+                    Path.GetFullPath(pathB).TrimEnd('\\', '/'),
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return string.Equals(pathA, pathB, StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         private static bool TryInt(Dictionary<string, object> map, string key, out int value)
