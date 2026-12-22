@@ -1,0 +1,223 @@
+<Window x:Class="TinyPicViewer.SettingsDialog" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        InputMethod.IsInputMethodEnabled="False"
+        Title="TinyViewer · 设置"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Width="640" MaxWidth="640" SizeToContent="Height"
+        Language="zh-CN" FontFamily="Microsoft YaHei UI" FontSize="14"
+        Background="#272B32" Foreground="{StaticResource TextBrush}" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style x:Key="DialogButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Background" Value="#383C44"/>
+            <Setter Property="BorderBrush" Value="#2EFFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="6" Background="{TemplateBinding Background}"
+                                BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#484D57"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PrimaryDialogButton" TargetType="Button" BasedOn="{StaticResource DialogButton}">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="#092235"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="MinWidth" Value="92"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="6" Background="{TemplateBinding Background}"
+                                BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#99D8FF"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="KeyCaptureButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Background" Value="#171A20"/>
+            <Setter Property="BorderBrush" Value="#26FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="6" Background="{TemplateBinding Background}"
+                                BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#222630"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ClearKeyButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="5" Background="{TemplateBinding Background}"
+                                BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#20FFFFFF"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.3"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border BorderThickness="1" BorderBrush="#48505C" Background="#272B32">
+        <DockPanel>
+            <!-- 标题栏 -->
+            <DockPanel DockPanel.Dock="Top" Margin="22,14,14,8">
+                <Button x:Name="DismissButton" DockPanel.Dock="Right" Style="{StaticResource ClearKeyButton}"
+                        Width="32" Height="32" ToolTip="关闭" AutomationProperties.Name="关闭" Click="CancelClicked">
+                    <Path Data="M1,1 L13,13 M13,1 L1,13" Stroke="{StaticResource MutedTextBrush}" StrokeThickness="1.6"/>
+                </Button>
+                <TextBlock Text="设置" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+
+            <!-- 底部操作栏 -->
+            <Border DockPanel.Dock="Bottom" Background="#1E2127" BorderThickness="0,1,0,0" BorderBrush="#1CFFFFFF" Padding="22,12">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="CancelButton" Style="{StaticResource DialogButton}" Content="取消"
+                                MinWidth="84" Margin="0,0,10,0" Click="CancelClicked"/>
+                        <Button x:Name="SaveButton" Style="{StaticResource PrimaryDialogButton}" Content="保存"
+                                Click="SaveClicked"/>
+                    </StackPanel>
+                    <TextBlock Text="快捷键与窗口状态保存在程序所在文件夹（settings.json）"
+                               FontSize="12" Foreground="{StaticResource MutedTextBrush}"
+                               VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                </DockPanel>
+            </Border>
+
+            <!-- 冲突/按键提示条 -->
+            <Border x:Name="ConflictBanner" DockPanel.Dock="Bottom" Visibility="Collapsed"
+                    Background="#533636" Padding="22,9">
+                <TextBlock x:Name="ConflictText" Foreground="#FFD0C9" FontSize="13" TextWrapping="Wrap"/>
+            </Border>
+
+            <!-- 只读目录提示条 -->
+            <Border x:Name="ReadOnlyBanner" DockPanel.Dock="Top" Visibility="Collapsed"
+                    Background="#533636" CornerRadius="6" Margin="22,0,22,10" Padding="12,9">
+                <TextBlock x:Name="ReadOnlyText"
+                           Text="设置无法保存，程序所在文件夹为只读目录。快捷键改动仅本次运行生效，看图功能照常可用。"
+                           Foreground="#FFD0C9" FontSize="13" TextWrapping="Wrap"/>
+            </Border>
+
+            <!-- 主内容 -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="22,4,22,16">
+                    <!-- 默认看图程序区 -->
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button x:Name="RegisterButton" Style="{StaticResource DialogButton}"
+                                Content="设为默认看图程序" Margin="0,0,8,0" Click="RegisterClicked"/>
+                        <Button x:Name="UnregisterButton" Style="{StaticResource DialogButton}"
+                                Content="取消关联" Click="UnregisterClicked"/>
+                    </StackPanel>
+                    <TextBlock Text="登记 JPG、PNG、BMP、GIF、WebP 后打开 Windows“默认应用”页，请在系统中确认绑定。"
+                               FontSize="13" Foreground="#C2C9D3" TextWrapping="Wrap" Margin="0,2"/>
+                    <TextBlock Text="登记的是程序当前所在路径；若日后移动程序文件夹位置，需重新点击此入口登记。"
+                               FontSize="13" Foreground="#C2C9D3" TextWrapping="Wrap" Margin="0,2"/>
+                    <TextBlock x:Name="AssociationStatus" FontSize="13" Foreground="#A1DCFF"
+                               TextWrapping="Wrap" Margin="0,4,0,0"/>
+
+                    <!-- 分隔线 -->
+                    <Border Height="1" Background="#1CFFFFFF" Margin="0,14,0,12"/>
+
+                    <!-- 自定义快捷键区 -->
+                    <DockPanel Margin="0,0,0,4">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button x:Name="RestoreButton" Style="{StaticResource DialogButton}"
+                                    Content="恢复默认" Margin="0,0,8,0" Click="RestoreDefaultsClicked"/>
+                            <Button x:Name="ClearAllButton" Style="{StaticResource DialogButton}"
+                                    Content="清空全部" Click="ClearAllClicked"/>
+                        </StackPanel>
+                        <TextBlock Text="自定义快捷键" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock Text="点击快捷键以录入按键，按 Esc 取消录入。点击 × 清除单项。"
+                               FontSize="13" Foreground="#C2C9D3" Margin="0,0,0,8"/>
+
+                    <!-- 表头 -->
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="196"/>
+                            <ColumnDefinition Width="36"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="功能" FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="4,0"/>
+                        <TextBlock Grid.Column="1" Text="快捷键" FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="4,0"/>
+                    </Grid>
+                    <Border Height="1" Background="#1CFFFFFF"/>
+                    <StackPanel x:Name="ShortcutRows"/>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

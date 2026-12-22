@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>轻量图片查看器 · 界面草图</title>
+<style>
+:root{color-scheme:dark;--blue:#75caff;--muted:#a4afbf;--edge:#ffffff16;--tint:#23425a;--panel:#242830;--canvas:#121418;--warn:#ffaba3;--text:#f2f5fa}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(ellipse 95% 95% at 14% 0%,#1e2b40,transparent 78%),linear-gradient(120deg,#101723,#141b29);color:var(--text);font:14px/1.5 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+body,button{user-select:none}
+button{cursor:pointer;color:inherit;font:inherit;background:none;border:none;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:6px;white-space:nowrap;transition:background-color .12s,color .12s}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+button:hover:enabled{background-color:#ffffff10;color:white}
+button:active:enabled{background-color:#ffffff1b}
+button:disabled{opacity:.38;cursor:default}
+button[aria-pressed=true]{background-color:var(--tint);color:#9cdcff}
+svg{display:inline-block;flex:none;vertical-align:middle}
+h1,h2,h3,p{margin:0}
+h2{font-size:18px;font-weight:600}
+h3{font-size:14px;font-weight:600}
+a{color:inherit}
+#desk{width:min(96%,1580px);height:100dvh;min-height:600px;margin:auto;display:flex;flex-direction:column}
+.strip{display:flex;align-items:center;gap:12px;padding:14px 0;color:#bcc8da;font-size:13px;flex-wrap:wrap}
+.strip strong{display:flex;align-items:center;gap:8px;color:#eff5ff;font-size:14px;font-weight:600;white-space:nowrap}
+.strip strong svg{color:#90c8ff}
+.strip button{padding:7px 11px}
+#states{display:flex;align-items:center;flex-wrap:wrap;gap:2px}
+#states button[aria-pressed=true]{color:#b8e4ff;background:#284561;box-shadow:inset 0 0 0 1px #6cbbff44}
+#reset{margin-left:auto;color:var(--muted)}
+#options{display:flex;align-items:center;gap:4px}
+#options:empty{display:none}
+#options button,#options select{box-shadow:inset 0 0 0 1px #ffffff28;color:#c9e6ff}
+#options select{font:inherit;cursor:pointer;border:0;border-radius:6px;padding:7px 9px;background:#202e42}
+#compare{gap:clamp(10px,1.6vw,28px);padding:16px 0}
+.pair{display:flex;align-items:center;gap:8px;font-size:12px;color:#99a9be}
+.pair>div{display:flex;border-radius:7px;background:#080e1866;box-shadow:0 0 0 1px #ffffff14;padding:3px}
+.pair button{font-size:13px;color:#b7c4d8;min-width:50px;padding:5px 9px}
+.pair button[aria-pressed=true]{color:#e2efff;background:#33475f}
+#suggest{color:#a4d8ff;margin-left:auto}
+#win{--pad:16px;--bar:52px;--font:14px;--small:13px;--light:#e9e9e9;--gray:#c5c5c5;--tile:14px;--icon:18px;--hit:34px;display:flex;position:relative;flex:1;min-height:0;flex-direction:column;font-size:var(--font);border:1px solid #ffffff38;box-shadow:0 14px 34px #0005,0 2px 6px #0002;border-radius:10px;overflow:hidden;background:var(--panel);isolation:isolate}
+#win.compact{--bar:42px;--pad:10px;--font:13px;--small:12px;--gray:#d2d2d2;--light:#e6e6e6;--tile:10px;--icon:16px;--hit:30px;--canvas:#0c0d10;--panel:#202227}
+#title{height:38px;padding-left:var(--pad);display:flex;align-items:center;gap:10px;background:#1d2026;font-size:13px;flex:none}
+#title .caps{display:flex;height:100%;margin-left:auto;align-items:center}
+.caps span{width:46px;text-align:center;color:#e2e6ec}
+#toolbar{height:var(--bar);padding:0 var(--pad);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:var(--panel);border-bottom:1px solid #0007;flex:none;z-index:1}
+#win.bottom #toolbar{order:2;border-top:1px solid var(--edge);border-bottom:none}
+#toolbar>div{display:flex;align-items:center;gap:4px}
+#tools{justify-content:flex-end}
+#toolbar button,.iconBtn{height:var(--hit);min-width:var(--hit);padding:0 10px}
+#toolbar button svg,.iconBtn svg{width:var(--icon);height:var(--icon)}
+.sep{display:block;width:1px;height:18px;margin:0 8px;background:#ffffff24;flex:none}
+#toolbar .square,.iconBtn{padding:0}
+#scale{background:#11131780;padding:3px;border-radius:8px;box-shadow:inset 0 0 0 1px #ffffff0d}
+#scale button{height:calc(var(--hit) - 4px);font-size:var(--small)}
+#scale #actual{min-width:64px}
+#toolbar #remove:hover{background:#692f37;color:#ffc2c2}
+#surface{display:flex;flex:1;min-height:0;position:relative;background:var(--canvas)}
+#view{flex:1;min-width:0;position:relative;overflow:hidden;display:grid;place-items:center;touch-action:none}
+#view.drop:after{content:"松开以打开图片";position:absolute;inset:10px;border:2px dashed var(--blue);border-radius:8px;display:grid;place-items:center;font-size:18px;background:#183041ed;z-index:4}
+#paper{position:absolute;left:0;top:0;pointer-events:none}
+#paper.check{background:conic-gradient(var(--gray) 25%,var(--light) 0 50%,var(--gray) 0 75%,var(--light) 0) 0 0 / calc(var(--tile)*2) calc(var(--tile)*2)}
+#paper>*{display:block;width:100%;height:100%}
+#view.pan{cursor:grab}
+#view.dragging{cursor:grabbing}
+.arrow{width:42px;height:60px;position:absolute;top:50%;transform:translateY(-50%);border:1px solid #ffffff25;box-shadow:0 2px 8px #0002;background:#252931ec;border-radius:10px;opacity:0;transition:opacity .16s}
+#win:not(:has(#shade:not([hidden]))) #view:not(.dragging):hover .arrow,.arrow:focus-visible{opacity:1}
+.arrow:hover:enabled{background:#424c59}
+#back{left:18px}#forward{right:18px}
+@media(min-width:700px){#surface:has(#info.float:not([hidden])) #forward{right:328px}}
+.bottom .arrow{display:none}
+#placeholder{display:flex;flex-direction:column;text-align:center;align-items:center;gap:10px;padding:16px;color:var(--muted)}
+#placeholder button{padding:32px;flex-direction:column;gap:16px;border:1px dashed #ffffff38;border-radius:12px;color:#ecf5ff;font-size:17px}
+#placeholder button svg{color:var(--blue)}
+#placeholder h2{color:var(--text)}
+#placeholder p{font-size:var(--small)}
+.spinner{width:32px;height:32px;border-radius:50%;border:3px solid #ffffff1a;border-top-color:var(--blue);animation:spin 1s infinite linear}
+@keyframes spin{to{transform:rotate(360deg)}}
+#status{order:3;display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;padding:6px var(--pad);background:#1d2026;border-top:1px solid var(--edge);min-height:calc(var(--hit) + 2px);font-size:var(--small);color:#bcc4cf}
+#status>span{display:flex;gap:7px;align-items:center;white-space:nowrap}
+#status svg{color:#939eaf}
+#status .name{color:var(--text);max-width:30%}
+.name b{overflow:hidden;text-overflow:ellipsis;font-weight:400}
+#status .count{margin-left:auto;color:#e2e9f4;gap:10px}
+#percent{color:#a4d8ff}
+#info{width:296px;max-width:100%;overflow:auto;padding:var(--pad);border-left:1px solid var(--edge);background:var(--panel);z-index:3}
+#info.float{position:absolute;right:16px;top:16px;max-height:calc(100% - 32px);border:1px solid #ffffff24;border-radius:12px;background:#262a32f7;box-shadow:0 12px 28px #0006}
+.heading{display:flex;align-items:center;gap:10px}
+.heading .iconBtn{margin-left:auto}
+#info h2{font-size:16px}
+#info h3{font-weight:500;margin:20px 0 8px;display:flex;align-items:center;gap:8px;color:#a0d5ff;font-size:var(--small)}
+#info dl{margin:0;padding:0 0 12px;user-select:text;font-size:var(--small)}
+#info dl:not(:last-of-type){border-bottom:1px solid var(--edge)}
+#info dl div{display:flex;justify-content:space-between;padding:8px 0;gap:5px}
+#info dl .pathRow{flex-direction:column;gap:4px}
+#info dl .pathRow dd{text-align:left;overflow-wrap:anywhere;line-height:1.5;color:#dbe3ee}
+dt,.muted{color:var(--muted)}dd{margin:0;text-align:right}
+#menu{position:absolute;z-index:5;width:260px;max-width:98%;background:#292d35;border:1px solid #ffffff26;box-shadow:0 8px 32px #0007;border-radius:9px;padding:5px;font-size:var(--small);overflow:auto;max-height:100%}
+#menu button{width:100%;justify-content:flex-start;padding:8px 10px;gap:12px}
+#menu small{margin-left:auto;color:var(--muted)}
+#menu hr{border:0;border-top:1px solid var(--edge);margin:4px}
+#shade{position:absolute;inset:0;z-index:6;background:#03060b90;display:grid;place-items:center;padding:14px}
+#modal{display:flex;flex-direction:column;overflow:hidden;max-height:100%;width:min(100%,430px);border:1px solid #ffffff26;border-radius:12px;background:#272b32;box-shadow:0 16px 48px #0007;outline:none}
+#modal.settings{width:min(100%,640px)}
+#shade:has(.drawer){padding:0;justify-items:end}
+#modal.drawer{width:min(100%,510px);height:100%;border-radius:0}
+#modal .heading{padding:12px 16px 8px 22px}
+.content{overflow:auto;min-height:0;padding:6px 22px 20px;scrollbar-width:thin}
+.content p{color:#c2c9d3;font-size:var(--small);line-height:1.7;margin:5px 0;overflow-wrap:anywhere}
+.content b{font-weight:600;overflow-wrap:anywhere}
+.actions{display:flex;justify-content:flex-end;gap:10px;align-items:center;padding:14px 22px;background:#1e2127;border-top:1px solid var(--edge)}
+.btn{padding:6px 14px;border:1px solid #ffffff1d;background:#383c44;font-size:var(--small);min-height:32px}
+.btn:hover:enabled{background:#484d57}
+.btn.primary{background:var(--blue);color:#092235;border-color:transparent}
+.btn.primary:hover:enabled{background:#99d8ff;color:#081a29}
+.btn.danger{background:#ffa49d;color:#441814}
+.btn.danger:hover:enabled{background:#ffb9b3;color:#441814}
+.actions button{min-width:94px}
+.actions kbd{font:12px "Segoe UI",sans-serif;opacity:.8}
+.actions .muted{margin-right:auto;font-size:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#assoc{margin-bottom:6px}
+#associationNote{color:#a1dcff}
+#keyHead{border-top:1px solid var(--edge);padding:14px 0 0;margin-top:14px}
+#keyHead h3{margin-right:auto}
+table{width:100%;font-size:var(--small);border-collapse:collapse}
+th{font-weight:400;color:var(--muted);font-size:12px}
+th,td{text-align:left;border-bottom:1px solid var(--edge);padding:4px}
+td:nth-child(2){width:34%}
+td:last-child{width:34px}
+.key{width:100%;min-height:28px;font-size:13px;background:#171a20;border:1px solid #ffffff1c;white-space:normal;overflow-wrap:anywhere;padding:3px 6px}
+.key.record{border-color:var(--blue);color:var(--blue)}
+.conflict .key{border-color:var(--warn);color:var(--warn)}
+.clear{width:28px;height:28px}
+.notice{font-size:13px;background:#533636;color:#ffd0c9;padding:9px 12px;border-radius:6px}
+#warning{margin:0 20px 10px}
+#conflicts{padding:8px 20px;border-radius:0}
+#toast{position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(var(--hit) + 18px);display:flex;align-items:center;gap:10px;background:#303641;border:1px solid #ffffff24;box-shadow:0 4px 18px #0006;border-radius:9px;padding:10px 12px 10px 16px;width:max-content;max-width:94%}
+.bottom #toast{bottom:calc(var(--bar) + var(--hit) + 18px)}
+#toast.error{background:#422b2c;color:#ffdad6;border-color:#974c47}
+.fileRow{display:flex;width:100%;padding:10px;justify-content:start}
+.fileRow span{margin-left:auto;color:var(--muted);font-size:12px}
+@media(max-height:850px){
+ #modal.settings .heading{padding:6px 14px 3px 20px}
+ .settings .content{padding:3px 20px 8px}
+ .settings .content p{line-height:1.5;margin:3px 0}
+ .settings .actions{padding:9px 20px}
+ .settings th,.settings td{padding:2px 4px}
+ #keyHead{padding-top:8px;margin-top:8px}
+ #warning{margin-bottom:4px;padding:6px 10px}
+ #info dl div{padding:6px 0}
+ #info h3{margin-top:14px}
+}
+@media(max-width:1120px){
+.strip{gap:6px;padding:9px 0}.strip button{padding:7px 8px}#compare{gap:10px;padding:10px 0}.pair{gap:5px}.pair button{padding:5px 6px}
+#toolbar .sep{margin:0 3px}#status{column-gap:13px}
+}
+@media(max-width:870px){
+#toolbar button span{display:none}#toolbar #fit span{display:inline}#toolbar button{padding:0 6px}
+#win{--pad:10px}#status .name{max-width:40%}#desk{min-height:720px}#compare strong{display:none}
+}
+@media(max-width:640px){
+#desk{min-height:820px}#toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;height:auto;padding:5px}
+#toolbar>div{gap:0}#toolbar #fit span,.sep{display:none}#toolbar #actual{min-width:48px}
+#info:not(.float){position:absolute;right:0;top:0;bottom:0;width:min(88%,290px)}
+#info.float{max-width:90%}#status{font-size:12px;column-gap:10px}#status .name{max-width:65%}
+.actions{flex-wrap:wrap;padding:10px}.content{padding:8px 12px}#modal .heading{padding:8px 12px}.btn{padding:6px 9px}
+#shade{padding:6px}.pair button{font-size:12px}#compare{justify-content:space-between}#suggest{margin:0}
+}
+</style>
+</head>
+<body>
+<main id="desk">
+  <header class="strip">
+    <strong><i data-i="layers"></i>草图状态</strong>
+    <nav id="states" aria-label="草图状态"></nav>
+    <div id="options"></div>
+    <button id="reset" title="重置示例图片、布局和快捷键"><i data-i="reset"></i>重置演示</button>
+  </header>
+  <section id="win" aria-label="轻量图片查看器">
+   <div id="title">
+    <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="3" width="22" height="18" rx="4" fill="#66c7fc"/><circle cx="16.8" cy="8" r="2.5" fill="#fff5ca"/><path d="M1 16 8 8 19 21H5Q1 21 1 17" fill="#286ad5"/><path d="m5 21 11-10 7 6q0 4-4 4" fill="#a4f0e4"/></svg>
+    轻量图片查看器
+    <div class="caps" aria-hidden="true"><span>─</span><span><i data-i="box"></i></span><span><i data-i="x"></i></span></div>
+   </div>
+   <div id="toolbar" role="toolbar" aria-label="图片操作">
+    <div>
+      <button id="open" data-act="0" aria-label="打开图片"><i data-i="folder"></i><span>打开图片</span></button>
+      <i class="sep"></i>
+      <button class="square" data-act="1" aria-label="上一张"><i data-i="left"></i></button>
+      <button class="square" data-act="2" aria-label="下一张"><i data-i="right"></i></button>
+    </div>
+    <div id="scale">
+      <button id="fit" title="适应窗口" aria-label="适应窗口"><i data-i="fit"></i><span>适应窗口</span></button>
+      <button id="actual" title="100% 原始尺寸" aria-label="100% 原始尺寸">100%</button>
+    </div>
+    <div id="tools">
+      <button id="details" data-act="4" aria-label="详细信息"><i data-i="info"></i><span>详细信息</span></button>
+      <button id="settings" data-act="5" aria-label="设置"><i data-i="gear"></i><span>设置</span></button>
+      <i class="sep"></i>
+      <button id="remove" data-act="6" aria-label="删除当前图片"><i data-i="trash"></i><span>删除</span></button>
+    </div>
+   </div>
+   <div id="surface">
+     <div id="view">
+       <div id="paper" hidden></div>
+       <div id="placeholder" hidden></div>
+       <button id="back" class="arrow" data-act="1" aria-label="上一张"><i data-i="left"></i></button>
+       <button id="forward" class="arrow" data-act="2" aria-label="下一张"><i data-i="right"></i></button>
+     </div>
+     <aside id="info" hidden>
+       <div class="heading"><h2>详细信息</h2><button class="iconBtn" id="closeInfo" title="关闭详细信息" aria-label="关闭详细信息"><i data-i="x"></i></button></div>
+       <div id="meta"></div>
+     </aside>
+   </div>
+   <div id="status" role="status"></div>
+   <div id="menu" role="menu" hidden></div>
+   <div id="toast" role="status" hidden></div>
+   <div id="shade" hidden><section id="modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"></section></div>
+   <input id="files" type="file" accept=".jpg,.jpeg,.png,.bmp,.gif,.webp" multiple hidden>
+  </section>
+  <footer id="compare" class="strip">
+    <strong><i data-i="tune"></i>布局对照</strong>
+    <div class="pair">操作区<div data-pair="bottom"><button>顶部工具栏</button><button>底部整合栏</button></div></div>
+    <div class="pair">详情<div data-pair="float"><button>右侧停靠</button><button>浮层卡片</button></div></div>
+    <div class="pair">设置<div data-pair="drawer"><button>独立弹窗</button><button>侧栏</button></div></div>
+    <div class="pair">视觉<div data-pair="compact"><button title="14 像素正文，14 像素棋盘格">标准</button><button title="13 像素正文，10 像素低对比度棋盘格">紧凑</button></div></div>
+    <button id="suggest" title="应用推荐的工具栏、详情、设置和视觉方案"><i data-i="spark"></i>推荐方案</button>
+  </footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), all=selector=>[...document.querySelectorAll(selector)];
+const shapes={
+ layers:'M12 3 2 8l10 5 10-5z M2 12l10 5 10-5M2 16l10 5 10-5',
+ reset:'M3 5v6h6M4 10a8.5 8.5 0 1 1 1 7',
+ box:'M5 5h14v14H5Z', x:'m5 5 14 14M19 5 5 19',
+ folder:'M3 19V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M3 19a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1l2-8H6z',
+ left:'m14.5 5-7 7 7 7',right:'m9.5 5 7 7-7 7',
+ fit:'M3 8V4h5M16 4h5v4M3 16v4h5M16 20h5v-4M6.5 8h11v8h-11Z',
+ info:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M12 11v6M12 7.2v.6',
+ gear:'M10 2h4l.7 2.6 2.2 1.2 2.6-.6 2 3.5-1.9 2v2.6l1.9 2-2 3.5-2.6-.6-2.2 1.2L14 22h-4l-.7-2.6-2.2-1.2-2.6.6-2-3.5 1.9-2v-2.6l-1.9-2 2-3.5 2.6.6 2.2-1.2zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+ trash:'M3 6h18M9 6V3h6v3M5.5 6l1 14q0 1 1 1h9q1 0 1-1l1-14M10 10v7M14 10v7',
+ tune:'M3 7h4m5 0h9M3 17h9m5 0h4M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M17 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
+ spark:'M10 3q1 9 9 9-8 1-9 10-1-9-9-10 8 0 9-9M19 2v6m-3-3h6',
+ photo:'M5 3.5h14q2 0 2 2v13q0 2-2 2H5q-2 0-2-2v-13q0-2 2-2ZM3 17l6-6 5 5 3-3 4 4M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
+ ruler:'M3 6h18v12H3zM7 6v5m5-5v3m5-3v5',
+ file:'M5 3h9l5 5v13H5zM14 3v6h5',
+ time:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M12 6.5v6l4 2',
+ pin:'M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ camera:'M3 7h5l2-3h4l2 3h5v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+ warn:'M12 3 2 21h20ZM12 10v4m0 3v.25',
+ check:'m4 12 5 5L20 6'
+};
+const icon=(name,size=18)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65"><path d="${shapes[name]}"/></svg>`;
+all('[data-i]').forEach(el=>el.outerHTML=icon(el.dataset.i,el.closest('.arrow')?26:el.closest('.caps')?15:18));
+const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// 用固定种子的画笔绘制内置示例。外缘保留真实透明像素。
+function landscape(file){
+ const canvas=document.createElement('canvas'),c=canvas.getContext('2d');
+ canvas.width=file.w;canvas.height=file.h;canvas.setAttribute('aria-label',file.name);
+ const night=file.art===1, dusk=file.art===3, sticker=file.alpha;
+ let seed=100+file.art*71;
+ const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
+ const circle=(x,y,r,col)=>{c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill()};
+ const poly=(pts,col)=>{c.beginPath();pts.forEach(([x,y])=>c.lineTo(x,y));c.closePath();c.fillStyle=col;c.fill()};
+ const path=(d,col)=>{c.fillStyle=col;c.fill(new Path2D(d))};
+ const line=(pts,col,w=1)=>{c.beginPath();pts.forEach(([x,y])=>c.lineTo(x,y));c.lineWidth=w;c.strokeStyle=col;c.stroke()};
+ const grad=(a,b,...colors)=>{let g=c.createLinearGradient(0,a,0,b);colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g};
+ c.scale(file.w/1200,file.h/840);
+ c.lineJoin='round';c.lineCap='round';
+ const edge=new Path2D('M62 526 L87 450 135 399 167 349 211 329 C261 152 418 47 599 47 C777 47 923 143 988 309 L1032 350 1094 377 1133 467 1116 523 1159 577 1126 612 1137 644 1049 663 1002 706 938 715 892 748 805 751 757 778 695 777 646 800 520 793 458 777 355 777 273 740 210 736 154 680 68 649 91 612 39 574Z');
+ if(sticker){
+  c.lineWidth=26;c.strokeStyle='#fff8e6';c.stroke(edge);
+  c.save();c.clip(edge);
+ }
+ rect(0,0,1200,530,night?grad(0,490,'#0b1243','#31569a','#93e6de'):dusk?grad(0,470,'#693a78','#f38774','#ffdb9a'):grad(20,430,'#287da8','#74cdd7','#ffe9b6','#ffc389'));
+ const sx=night?415:755,sy=night?185:223;
+ if(night){
+  for(let i=0;i<400;i++)circle(rnd()*1200,rnd()*330,rnd()*1.8,'#fffff6bd');
+  for(let i=0;i<190;i++){const x=rnd()*1200;rect(x,110+55*Math.sin(x/130),7,140*rnd(),grad(120,260,'#69ffd800','#69ffd815'))}
+ }
+ for(let i=3;i>=1;i--)circle(sx,sy,84+18*i,'#fff3bc22');
+ circle(sx,sy,87,night?'#fff4cd':grad(136,310,'#ff7139','#ffb642'));
+ function cloud(x,y,s){
+  c.save();c.translate(x,y);c.scale(s,s);
+  path('M-15 0 Q10 -5 28 -6 Q44 -27 67 -19 Q95 -61 128 -31 Q150 -31 161 -12 L234 -5 193 -3 250 1 66 5Z',night?'#93b3df66':'#fff6d5');
+  path('M35 9 162 9 104 13Z M-28 -7 12 -10 21 -7Z',night?'#93b3df55':'#fff4cb');
+  c.restore();
+ }
+ cloud(196,257,1.26);cloud(350,176,.63);cloud(825,257,1.14);cloud(681,283,.6);cloud(895,185,.53);cloud(72,319,1.25);
+ for(let [x,y,s] of [[563,141,1],[595,158,.64],[523,161,.52],[635,133,.48]]){
+  c.save();c.translate(x,y);c.scale(s,s);path('M-21 -9 Q-7 -9 0 -1 Q4 -11 20 -13 Q6 -7 0 5 Q-9 -5 -21 -9','#193e51');c.restore();
+ }
+ // 山脊线逐级细分，雪坡与背光面分别着色。
+ function broken(points,n,a){
+  if(!n)return points;
+  const next=[points[0]];
+  for(let i=1;i<points.length;i++){
+   let [x,y]=points[i-1],[u,v]=points[i];
+   next.push([(x+u)/2+(rnd()-.5)*a,(y+v)/2+(rnd()-.5)*a],points[i]);
+  }
+  return broken(next,n-1,a*.53);
+ }
+ function ridge(pts,bottom,col,rough=17){
+  poly([...broken(pts,4,rough),[pts.at(-1)[0],bottom],[pts[0][0],bottom]],col);
+ }
+ ridge([[0,260],[256,358],[368,289],[530,377],[706,326],[783,353],[931,276],[1032,324],[1200,255]],510,night?'#5684aa':'#9abac4');
+ function peak(x,y,s,near){
+  c.save();c.translate(x,y);c.scale(s,s);
+  const snow=night?'#c2ebff':'#fffcdf',shade=night?'#5676a6':'#94c7d7',sun=night?'#90bdd7':'#ffcf92';
+  const rock=near?'#245577':'#487b96';
+  const outline=broken([[-316,284],[-231,196],[-199,180],[-132,107],[-111,111],[-65,62],[-47,57],[0,0],[18,15],[47,61],[68,66],[104,115],[139,101],[202,159],[219,163],[296,228],[358,292]],4,10);
+  poly(outline.concat([[358,362],[-316,362]]),grad(0,290,rock,'#6494a6'));
+  poly(outline.concat([[177,212],[115,152],[150,200],[55,131],[85,181],[16,121],[-17,142],[-56,121],[-108,186],[-98,149],[-195,215],[-169,175]]),snow);
+  path('M0 0 -12 63 -41 80 -27 80 -124 196 -58 161 -36 130 -16 138 1 104 11 77 5 51 32 80Z M-110 110 -134 115 -171 164 -144 152 -196 210 -118 161 -79 126Z M137 104 89 142 160 194 120 141Z',shade);
+  path('M4 14 45 67 65 71 137 157 90 127 73 118 63 104 41 95 39 78Z M-60 65 -112 129 -102 126 -120 151 -44 85Z M143 112 211 166 224 177 270 225 210 201 204 183Z',sun);
+  for(let i=0;i<75;i++){
+   const left=rnd()>.4,x=(left?-1:1)*rnd()*207,y=Math.abs(x)*.82+rnd()*90+33,len=12+rnd()*70,dir=left?-1:1;
+   poly([[x,y],[x+dir*(len*.38),y+len*.6],[x+dir*(len*.85),y+len],[x+dir*12,y+22]],rnd()>.5?'#1f507466':'#def5ee66');
+  }
+  c.restore();
+ }
+ peak(820,287,.81,false);peak(332,286,.78,false);peak(524,202,1.14,true);
+ ridge([[0,230],[175,300],[252,374],[316,363],[421,424],[486,430],[580,469],[670,454],[786,409],[858,401],[934,341],[1035,289],[1200,326]],530,'#39708a');
+ ridge([[0,346],[180,374],[301,403],[403,470],[534,499],[659,481],[747,455],[848,449],[937,395],[1200,303]],530,'#286073');
+ function pine(x,y,h,col){
+  const w=h*(.14+rnd()*.056);
+  const pts=[[x,y-h]];
+  for(let side of [1,-1]){
+   const branch=[];
+   for(let j=1;j<=17;j++){
+    const f=j/18,k=x+side*w*(.12+f)*(.55+rnd()*.5),b=y-h+f*h*.95;
+    branch.push([x+side*w*f*.35,b-h*.07],[k,b+rnd()*.04*h],[k-side*w*.23,b-h*.006],[k+side*w*.08,b+h*.033]);
+   }
+   pts.push(...(side>0?branch:branch.reverse()));
+   if(side===1)pts.push([x,y-h*.14]);
+  }
+  poly(pts,col);rect(x-h*.013,y-h*.87,h*.026,h*.89,col);
+ }
+ function forest(pts,col,size,base){
+  for(let i=1;i<pts.length;i++){
+   let [a,b]=pts[i-1],[x,y]=pts[i];
+   for(let t=a;t<x;t+=2+rnd()*4)pine(t,b+(t-a)*(y-b)/(x-a)+3,(.2+rnd())*size,col);
+  }
+  ridge(pts,base,col,5);
+ }
+ forest([[0,372],[170,423],[320,460],[462,486],[563,501],[700,498],[874,461],[1050,400],[1200,360]],'#164859',26,522);
+ rect(0,504,1200,336,night?grad(502,782,'#70bbd2','#23658d','#142e5a'):grad(504,748,'#9de5dc','#2eb6bb','#15768c'));
+ for(let i=0;i<680;i++){
+  const y=504+rnd()*204,x=rnd()*1200;
+  rect(x,y,4+rnd()*65,rnd()*3,Math.abs(x-sx)<25+rnd()*(y-476)*.55?'#ffeba8b8':rnd()<.6?'#fafbc849':'#1b627541');
+ }
+ for(let [x,s] of [[0,1],[1200,-1]]){
+  c.save();c.translate(x,0);c.scale(s,1);
+  forest([[0,378],[232,463],[335,509],[432,525],[510,532]],'#103c48',65,534);
+  poly([[0,532],[510,534],[385,540],[431,543],[302,547],[229,576],[0,609]],'#14616a');
+  for(let i=0;i<110;i++)rect(rnd()*355,537+rnd()*42,8+rnd()*62,rnd()*3,'#83c7b999');
+  c.restore();
+ }
+ // 湖上小帆船
+ path('M776 597 803 551 803 597Z','#fff9de');path('M807 565 825 597 807 597Z','#ffac4d');
+ path('M773 601h55l-10 7h-37Z','#143648');rect(784,612,33,2,'#ffeebc');
+ ridge([[0,560],[140,595],[253,629],[420,647],[546,656],[656,682],[812,697],[923,653],[1067,565],[1200,548]],840,'#102f36');
+ ridge([[136,645],[287,619],[430,635],[550,630],[717,673],[838,700],[930,667],[1070,686]],760,'#cf7e34');
+ ridge([[53,603],[231,670],[418,689],[607,662],[773,702],[986,656],[1200,585]],840,'#173b38');
+ for(let i=0;i<1100;i++){
+  let x=rnd()*970+105,y=644+rnd()*110+Math.sin(x/90)*10;
+  line([[x,y],[x+rnd()*9-3,y-rnd()*12]],['#ffce6377','#f68a3544','#bfc45866','#112e3988'][i%4],1+rnd()*3);
+ }
+ if(sticker)c.restore();
+ for(let [x,y,h] of [[151,604,278],[213,630,393],[288,644,204],[112,621,185],[1000,644,381],[1076,612,296],[933,666,247],[887,669,147],[346,641,145]]){
+  pine(x,y,h,'#102e38');
+  for(let j=0;j<15;j++){
+   const yy=y-h+j*h/19+10,d=(j+1)*h*.006;
+   poly([[x,yy],[x+d,yy+h*.065],[x+d*.47,yy+h*.049],[x+d*.71,yy+h*.077],[x,yy+h*.05]],'#20534b');
+  }
+ }
+ // 营帐和地面光影
+ poly([[342,693],[554,660],[734,703],[474,722]],'#102c30');
+ line([[319,694],[497,541],[707,692]],'#ffe7ac',2);
+ path('M362 679Q435 633 493 540Q536 552 589 548Q613 615 690 680L545 702Z',grad(545,698,'#ffda60','#ff8b26','#d84b21'));
+ path('M362 679Q440 623 493 540L551 701Z','#ffb32a');
+ path('M394 681Q450 642 491 568L513 697Z','#6b3427');
+ path('M456 690L491 568Q483 635 513 697Z','#261f25');
+ path('M493 540Q516 632 552 700L622 690Q533 630 493 540','#ee5b1b');
+ line([[362,679],[550,702],[690,680]],'#702e1d',6);
+ line([[493,540],[550,702]],'#ffe48c',3);
+ line([[586,550],[634,640],[688,680]],'#ffe08b',2);
+ for(let i=0;i<62;i++){
+  const x=rnd()*530+300,y=717+rnd()*34;
+  circle(x,y,1+rnd()*3,rnd()>.5?'#ffad3d':'#a1b755');
+ }
+ if(night||dusk){c.globalCompositeOperation='source-atop';rect(0,0,1200,840,night?'#06164c4a':'#fe64452b');c.globalCompositeOperation='source-over'}
+ const pixels=c.getImageData(0,0,canvas.width,canvas.height),data=pixels.data;
+ for(let i=0;i<data.length;i+=4)if(data[i+3]){
+  const n=(rnd()-.5)*21;data[i]+=n;data[i+1]+=n;data[i+2]+=n;
+ }
+ c.putImageData(pixels,0,0);
+ return canvas;
+}
+
+// 演示目录与窗口状态。所有变更只存在当前页面的内存中。
+const demo=[
+ ['山野 01.jpg',1920,1280,'2.85 MB',1],
+ ['山野 02.png',1800,1260,'3.64 MB',2],
+ ['山野 03.webp',1440,960,'896 KB',3],
+ ['山野 04.bmp',480,336,'473 KB',4],
+ ['山野 10.jpg',2160,1440,'4.12 MB',1]
+].map(([name,w,h,size,art],i)=>({name,w,h,size,art,alpha:i===1,format:name.split('.')[1].toUpperCase(),time:'2026/10/0'+(i+1)+' 16:3'+i+':08',partial:i===2}));
+const states=['空状态','正常看图','详细信息','设置','删除确认','永久删除','删除失败','加载中','打开错误'];
+const labels=['打开图片','上一张','下一张','适应窗口 / 100% 原始尺寸','打开 / 关闭详细信息面板','进入设置','删除当前图片'];
+const actionIcons=['folder','left','right','fit','info','gear','trash'];
+const defaults=['','←','→','','','',''];
+const layout={bottom:false,float:false,drawer:false,compact:false};
+let list=[],idx=0,bindings=defaults.slice(),draft=[],record=-1,readOnly=false,registered=false;
+let dialog='',permanent=false,blocked=false,failed=false,partial=false,previousFocus=null;
+let mode='fit',zoom=1,px=0,py=0,drag=null,toastTimer,objectURL='',revision=0;
+const win=$('win'),view=$('view'),paper=$('paper'),info=$('info'),modal=$('modal');
+const current=()=>list[idx],ready=()=>current()&&!current().error&&!current().loading;
+const press=(el,on)=>el.setAttribute('aria-pressed',String(!!on));
+const hint=(a,caption=labels[a])=>caption+(bindings[a]?'  ('+bindings[a]+')':'');
+function showToast(message,error=false,persist=false){
+ clearTimeout(toastTimer);failed=!!persist;
+ const el=$('toast');el.hidden=false;el.classList.toggle('error',error);
+ el.innerHTML=icon(error?'warn':'check',20)+'<span>'+esc(message)+'</span><button class="iconBtn" aria-label="关闭提示">'+icon('x',16)+'</button>';
+ el.querySelector('button').onclick=hideToast;
+ if(!persist)toastTimer=setTimeout(hideToast,3400);
+ controls();
+}
+function hideToast(){clearTimeout(toastTimer);$('toast').hidden=true;failed=false;controls()}
+function activeState(){
+ if(dialog==='settings')return 3;
+ if(dialog==='delete')return permanent?5:4;
+ if(failed)return 6;
+ if(!current())return 0;
+ if(current().loading)return 7;
+ if(current().error)return 8;
+ return info.hidden?1:2;
+}
+$('states').innerHTML=states.map((s,i)=>`<button data-state="${i}">${s}</button>`).join('');
+all('[data-state]').forEach(b=>b.onclick=()=>scenario(+b.dataset.state));
+function controls(){
+ const n=activeState();
+ all('[data-state]').forEach((b,i)=>press(b,n===i));
+ const options=$('options');options.replaceChildren();
+ function option(text,fn,on){
+  const b=document.createElement('button');b.textContent=text;b.onclick=fn;
+  press(b,on);options.append(b);
+ }
+ if(n===1){
+  const select=document.createElement('select');
+  select.setAttribute('aria-label','目录边界示例');
+  ['目录示例','仅一张','最后一张','超长中文名','跳过失效文件','5000 张'].forEach((t,i)=>select.add(new Option(t,i)));
+  select.onchange=()=>directoryExample(+select.value);
+  options.append(select);
+ }
+ if(n===2&&!current().file)option(partial?'部分缺失 · 切换':'完整 EXIF · 切换',()=>{partial=!partial;metadata();controls()},partial);
+ if(n===3)option(readOnly?'只读目录 · 切换':'模拟只读目录',()=>{readOnly=!readOnly;updateKeys();controls()},readOnly);
+ if(n===4||n===5)option(blocked?'文件被占用':'模拟文件占用',()=>{blocked=!blocked;controls()},blocked);
+}
+function applyLayout(){
+ for(const [k,v] of Object.entries(layout)){
+  all('[data-pair="'+k+'"] button').forEach((b,i)=>press(b,+v===i));
+  win.classList.toggle(k,v);
+ }
+ info.classList.toggle('float',layout.float);
+ modal.classList.toggle('drawer',dialog==='settings'&&layout.drawer);
+ $('menu').hidden=true;
+ if(ready())position();
+}
+all('[data-pair] button').forEach(b=>b.onclick=()=>{
+ const k=b.parentElement.dataset.pair;
+ layout[k]=b===b.parentElement.lastElementChild;
+ if(k==='float'){
+  closeDialog();
+  if(!ready())resetAlbum();
+  hideToast();toggleInfo(true);
+ }
+ if(k==='drawer'&&dialog!=='settings'){closeDialog();openSettings()}
+ applyLayout();
+});
+$('suggest').onclick=()=>{Object.keys(layout).forEach(k=>layout[k]=false);applyLayout()};
+$('reset').onclick=()=>{
+ bindings=defaults.slice();registered=false;readOnly=false;
+ $('suggest').click();scenario(1);
+};
+function resetAlbum(){list=demo.slice();idx=1;showFile()}
+function directoryExample(n){
+ if(!n)return;
+ list=demo.slice();idx=1;
+ if(n===1){list=[demo[1]];idx=0}
+ if(n===2)idx=list.length-1;
+ if(n===3)list[idx]={...demo[1],name:'山野 02 '+('横断山脉 雪山与湖泊 日落时分 露营地全景 2026 秋季 '.repeat(4))+'原图.png'};
+ if(n===4)list[2]={...demo[2],missing:true};
+ if(n===5){
+  list=Array.from({length:5000},(_,i)=>{const f=demo[i%5];return {...f,name:'山野 '+(i+1)+'.'+f.format.toLowerCase()}});
+  idx=2496;
+ }
+ showFile();
+ if(n===4)showToast('山野 03.webp 已在外部移除。点击下一张可跳过此文件。');
+}
+function skipMissing(step){
+ while(current()?.missing){
+  list.splice(idx,1);
+  if(!list.length){idx=0;break}
+  idx=(idx+(step<0?-1:0)+list.length)%list.length;
+ }
+}
+function scenario(n){
+ closeDialog();hideToast();$('menu').hidden=true;blocked=false;
+ if(n===3){openSettings();return}
+ if(n>=4&&n<=6){
+  if(!ready())resetAlbum();
+  if(n===6)deleteFailure();else confirmDelete(n===5);
+  return;
+ }
+ info.hidden=true;
+ list=demo.slice();idx=1;
+ if(n===0){list=[];idx=0}
+ if(n===7)list[1]={...demo[1],name:'雪山全景 02.jpg',w:13500,h:9600,size:'68.7 MB',format:'JPG',loading:true};
+ if(n===8)list[1]={...demo[1],name:'山野 02.jpg',format:'JPG',w:0,h:0,size:'52 KB',error:'文件已损坏，无法读取图片数据。'};
+ showFile();
+ if(n===2)toggleInfo(true);
+}
+function action(a){
+ if(dialog)return;
+ $('menu').hidden=true;
+ if(!current()&&a!==0&&a!==5)return;
+ if(a===0)openChooser();
+ if(a===1||a===2){
+  const step=a===1?-1:1;
+  idx=(idx+step+list.length)%list.length;skipMissing(step);showFile();
+ }
+ if(a===3&&ready())setMode(mode==='fit'?'actual':'fit');
+ if(a===4&&ready())toggleInfo(info.hidden);
+ if(a===5)openSettings();
+ if(a===6)confirmDelete(false);
+}
+all('[data-act]').forEach(b=>b.onclick=()=>action(+b.dataset.act));
+function refreshTools(){
+ all('[data-act]').forEach(b=>{
+  let a=+b.dataset.act;b.title=hint(a);
+  b.disabled=a===4?!ready():![0,5].includes(a)&&!current();
+ });
+ $('back').hidden=$('forward').hidden=!current();
+ $('fit').disabled=$('actual').disabled=!ready();
+ $('fit').title=hint(3,'适应窗口');$('actual').title=hint(3,'100% 原始尺寸');
+ press($('details'),!info.hidden);
+ press($('fit'),ready()&&mode==='fit');press($('actual'),ready()&&mode==='actual');
+ controls();
+}
+function status(){
+ const f=current(),bar=$('status');
+ if(!f){bar.innerHTML='<span>'+icon('photo',16)+'未打开图片</span>';return}
+ bar.innerHTML=`<span class="name" title="${esc(f.name)}">${icon('photo',16)}<b>${esc(f.name)}</b></span>
+ <span title="图片尺寸">${icon('ruler',16)}${f.w?f.w+' × '+f.h+' 像素':'无'}</span>
+ <span title="文件大小">${icon('file',15)}${f.size}</span><span title="图片格式">${f.format}</span>
+ <span title="修改时间">${icon('time',15)}修改于 ${f.time}</span>
+ <span class="count"><span id="percent"></span><i class="sep"></i>${idx+1} / ${list.length}</span>`;
+}
+function showFile(){
+ const f=current(),ph=$('placeholder'),rev=++revision;
+ drag=null;view.classList.remove('dragging','pan');hideToast();$('menu').hidden=true;
+ paper.replaceChildren();paper.hidden=true;ph.hidden=false;
+ if(objectURL){URL.revokeObjectURL(objectURL);objectURL=''}
+ partial=!!f?.partial;
+ if(!ready())info.hidden=true;
+ status();refreshTools();
+ if(!f){
+  ph.innerHTML='<button id="emptyOpen">'+icon('photo',52)+'拖入图片，或点击这里打开</button><p>JPG、PNG、BMP、GIF、WebP</p>';
+  $('emptyOpen').onclick=openChooser;return;
+ }
+ if(f.error){ph.innerHTML='<div style="color:var(--warn)">'+icon('warn',40)+'</div><h2>无法打开</h2><p>'+esc(f.name)+'<br>'+esc(f.error)+'</p><p>可切换到上一张或下一张</p>';return}
+ ph.innerHTML='<div class="spinner"></div><h2>加载中</h2><p>'+esc(f.name)+'</p>';
+ if(f.loading)return;
+ function display(node){
+  if(rev!==revision)return;
+  paper.classList.toggle('check',!!f.alpha);paper.replaceChildren(node);
+  ph.hidden=true;paper.hidden=false;status();metadata();
+  setMode(Math.min((view.clientWidth-40)/f.w,(view.clientHeight-40)/f.h)>=1?'actual':'fit');
+ }
+ if(f.file){
+  const img=new Image();img.alt=f.name;
+  img.onload=()=>{if(rev===revision){f.w=img.naturalWidth;f.h=img.naturalHeight;display(img)}};
+  img.onerror=()=>{if(rev===revision){f.error='文件已损坏或无法识别。';showFile()}};
+  objectURL=URL.createObjectURL(f.file);img.src=objectURL;
+ }else display(landscape(f));
+}
+function toggleInfo(on){
+ info.hidden=!on;metadata();refreshTools();position();
+}
+$('closeInfo').onclick=()=>toggleInfo(false);
+function metadata(){
+ if(info.hidden||!current())return;
+ const f=current(),missing=partial||f.file,values=f.file?[]:
+ ['2026/09/28 17:42:16','Canon EOS R6',missing?null:'RF 24-105mm F4 L IS USM',missing?null:'35 mm','f/5.6',missing?null:'1/320 秒','200',missing?null:'北纬 30.624781°',missing?null:'东经 101.489362°'];
+ const fields=['拍摄时间','相机型号','镜头','焦距','光圈','快门','ISO','纬度','经度'];
+ const filePath=f.file?'无':('D:\\照片\\2026 川西行\\'+f.name);
+ const pathBlock='<dl><div class="pathRow"><dt>文件路径</dt><dd>'+esc(filePath)+'</dd></div></dl>';
+ const rows=(a,b)=>'<dl>'+fields.slice(a,b).map((name,i)=>'<div><dt>'+name+'</dt><dd>'+(values[a+i]||'无')+'</dd></div>').join('')+'</dl>';
+ $('meta').innerHTML='<h3>'+icon('folder')+'文件位置</h3>'+pathBlock+'<h3>'+icon('camera')+'拍摄信息 · EXIF</h3>'+rows(0,7)+'<h3>'+icon('pin')+'GPS 经纬度</h3>'+rows(7,9)+(f.file?'<p class="muted">草图未读取本地图片的真实路径与拍摄信息。</p>':'');
+}
+function fitRatio(){const f=current();return Math.max(.001,Math.min(1,(view.clientWidth-40)/f.w,(view.clientHeight-40)/f.h))}
+function setMode(next){mode=next;px=py=0;position();refreshTools()}
+$('fit').onclick=()=>setMode('fit');$('actual').onclick=()=>setMode('actual');
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function position(){
+ if(!ready()||paper.hidden)return;
+ if(mode!=='free')zoom=mode==='actual'?1:fitRatio();
+ const w=current().w*zoom,h=current().h*zoom,cw=view.clientWidth,ch=view.clientHeight;
+ const dx=Math.max(0,(w-cw)/2),dy=Math.max(0,(h-ch)/2);
+ // 滚轮缩放时允许留白以保持指针下的图像坐标，拖动时限制可见边界。
+ if(mode!=='free'){px=clamp(px,-dx,dx);py=clamp(py,-dy,dy)}
+ else {px=clamp(px,-(w+cw)/2+24,(w+cw)/2-24);py=clamp(py,-(h+ch)/2+24,(h+ch)/2-24)}
+ view.classList.toggle('pan',dx>0||dy>0);
+ Object.assign(paper.style,{width:w+'px',height:h+'px',left:((cw-w)/2+px)+'px',top:((ch-h)/2+py)+'px'});
+ $('percent').textContent=+(zoom*100).toFixed(1)+'%';
+}
+new ResizeObserver(position).observe(view);
+view.addEventListener('wheel',e=>{
+ if(!ready()||paper.hidden||dialog)return;
+ e.preventDefault();$('menu').hidden=true;
+ const box=view.getBoundingClientRect(),x=e.clientX-box.left-box.width/2,y=e.clientY-box.top-box.height/2;
+ const next=clamp(zoom*Math.pow(1.15,-Math.sign(e.deltaY)),Math.min(.05,fitRatio()),12);
+ px=x-(x-px)*next/zoom;py=y-(y-py)*next/zoom;zoom=next;mode='free';
+ position();press($('fit'),false);press($('actual'),false);
+},{passive:false});
+view.onpointerdown=e=>{
+ if(e.button||e.target.closest('button')||!view.classList.contains('pan'))return;
+ drag={x:e.clientX-px,y:e.clientY-py};view.setPointerCapture(e.pointerId);view.classList.add('dragging');
+};
+view.onpointermove=e=>{
+ if(!drag)return;
+ const dx=Math.max(0,(current().w*zoom-view.clientWidth)/2),dy=Math.max(0,(current().h*zoom-view.clientHeight)/2);
+ if(dx||mode==='free')px=clamp(e.clientX-drag.x,Math.min(-dx,px),Math.max(dx,px));
+ if(dy||mode==='free')py=clamp(e.clientY-drag.y,Math.min(-dy,py),Math.max(dy,py));
+ position();
+};
+view.onlostpointercapture=()=>{drag=null;view.classList.remove('dragging')};
+const menu=$('menu');
+win.oncontextmenu=e=>e.preventDefault();
+view.oncontextmenu=e=>{
+ e.preventDefault();if(dialog)return;
+ menu.innerHTML=labels.map((name,a)=>{
+  if(a===3)name=mode==='fit'?'100% 原始尺寸':'适应窗口';
+  if(a===4)name=(info.hidden?'打开':'关闭')+'详细信息面板';
+  const disabled=(!current()&&a!==0&&a!==5)||(!ready()&&(a===3||a===4));
+  return (a===1||a===6?'<hr>':'')+`<button role="menuitem" ${disabled?'disabled':''}>${icon(actionIcons[a],16)}${name}<small>${esc(bindings[a])}</small></button>`;
+ }).join('');
+ menu.hidden=false;
+ const r=win.getBoundingClientRect();
+ menu.style.left=clamp(e.clientX-r.left,0,win.clientWidth-menu.offsetWidth)+'px';
+ menu.style.top=clamp(e.clientY-r.top,0,win.clientHeight-menu.offsetHeight)+'px';
+ all('#menu button').forEach((b,i)=>b.onclick=()=>action(i));
+};
+document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true});
+window.addEventListener('blur',()=>menu.hidden=true);
+
+// 窗口内的模拟对话框，保留窗口外的草图切换条。
+function openDialog(type,title,content,buttons,notice=''){
+ previousFocus=document.activeElement;dialog=type;hideToast();menu.hidden=true;
+ $('shade').hidden=false;
+ modal.className=type==='settings'?'settings'+(layout.drawer?' drawer':''):'';
+ modal.innerHTML=`<div class="heading"><h2 id="dialogTitle">${title}</h2><button id="dismiss" class="iconBtn" aria-label="关闭">${icon('x')}</button></div>
+ ${notice}<div class="content">${content}</div>${type==='settings'?'<div id="conflicts" class="notice" role="alert" hidden></div>':''}
+ <div class="actions">${buttons}</div>`;
+ $('dismiss').onclick=closeDialog;
+ $('cancel').onclick=closeDialog;
+ for(const el of win.children)if(el!==$('shade'))el.inert=true;
+ modal.focus({preventScroll:true});controls();
+}
+function closeDialog(){
+ if(!dialog)return;
+ dialog='';record=-1;blocked=false;
+ $('shade').hidden=true;modal.replaceChildren();
+ for(const el of win.children)el.inert=false;
+ if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
+ controls();
+}
+function openChooser(){
+ openDialog('open','打开图片','<p>选择一张示例图片，或从本机选择图片。</p>'+
+ demo.map(f=>`<button class="fileRow">${icon('photo')}${f.name}<span>${f.w} × ${f.h}</span></button>`).join('')+
+ '<p>本地图片仅在此页面预览，可多选。模拟删除不会改动原文件。</p>',
+ '<button class="btn" id="cancel">取消</button><button class="btn primary" id="browse">从本机选择</button>');
+ all('.fileRow').forEach((b,i)=>b.onclick=()=>{closeDialog();list=demo.slice();idx=i;showFile()});
+ $('browse').onclick=()=>{$('files').click()};
+}
+function loadFiles(input){
+ const types={jpg:'JPG',jpeg:'JPG',png:'PNG',gif:'GIF',webp:'WebP',bmp:'BMP'};
+ const data=[...input].filter(f=>/\.(jpe?g|png|gif|webp|bmp)$/i.test(f.name)).map(file=>{
+  const format=types[file.name.split('.').pop().toLowerCase()],date=new Date(file.lastModified);
+  const two=n=>String(n).padStart(2,'0');
+  const time=date.getFullYear()+'/'+two(date.getMonth()+1)+'/'+two(date.getDate())+' '+[date.getHours(),date.getMinutes(),date.getSeconds()].map(two).join(':');
+  return {file,name:file.name,format,alpha:['PNG','GIF','WebP'].includes(format),time,
+   size:file.size>=1048576?(file.size/1048576).toFixed(2)+' MB':(file.size/1024).toFixed(1)+' KB'};
+ });
+ closeDialog();
+ if(!data.length){showToast('无法打开，请选择 JPG、PNG、BMP、GIF 或 WebP 图片。',true);return}
+ list=data.sort((a,b)=>a.name.localeCompare(b.name,'zh-CN',{numeric:true,sensitivity:'base'}));idx=0;showFile();
+}
+$('files').onchange=e=>{loadFiles(e.target.files);e.target.value=''};
+document.ondragover=e=>{e.preventDefault();view.classList.toggle('drop',!dialog&&win.contains(e.target))};
+document.ondragleave=e=>{if(!e.relatedTarget)view.classList.remove('drop')};
+document.ondrop=e=>{e.preventDefault();view.classList.remove('drop');if(!dialog&&win.contains(e.target))loadFiles(e.dataTransfer.files)};
+function confirmDelete(hard){
+ permanent=hard;blocked=false;
+ openDialog('delete',hard?'永久删除图片？':'删除当前图片？',
+ '<div class="row" style="margin:6px 0 14px">'+icon('photo',22)+'<b>'+esc(current().name)+'</b></div>'+
+ (hard?'<p style="color:var(--warn);font-size:14px">此位置不支持回收站，将永久删除，是否继续？</p>':'<p style="color:var(--text);font-size:14px">此图片将移至回收站。</p>')+
+ '<p>仅模拟删除，不会改动本机文件。</p>',
+ '<button id="cancel" class="btn">取消 <kbd>Esc</kbd></button><button class="btn '+(hard?'danger':'primary')+'" id="confirm">'+(hard?'永久删除':'确认删除')+' <kbd>Enter</kbd></button>');
+ $('confirm').onclick=performDelete;
+}
+function deleteFailure(){showToast('删除失败，文件正被其他程序占用。请关闭占用该文件的程序后重试。',true,true)}
+function performDelete(){
+ const occupied=blocked;closeDialog();
+ if(occupied){deleteFailure();return}
+ list.splice(idx,1);if(idx>=list.length)idx=0;skipMissing(1);
+ showFile();
+}
+function openSettings(){
+ draft=bindings.slice();record=-1;
+ openDialog('settings','设置',`
+ <div id="assoc" class="row">
+  <button class="btn" id="register">${icon('photo',16)}设为默认看图程序</button>
+  <button class="btn" id="unregister">取消关联</button>
+ </div>
+ <p>登记 JPG、PNG、BMP、GIF、WebP 后打开 Windows“默认应用”页，请在系统中确认绑定。</p>
+ <p>登记使用程序当前路径。移动程序文件夹后，需重新点击上方按钮登记。</p>
+ <p id="associationNote" role="status">${registered?'模拟已登记，等待在系统中确认。':'草图仅模拟登记与取消关联，不更改系统设置。'}</p>
+ <div id="keyHead" class="row"><h3>自定义快捷键</h3><button class="btn" id="restore">恢复默认</button><button class="btn" id="clearAll">清空全部</button></div>
+ <p>点击快捷键以录制，按 Esc 取消。点击 × 清除单项。</p>
+ <table><thead><tr><th>功能</th><th>快捷键</th><th></th></tr></thead><tbody>
+ ${labels.map((t,i)=>`<tr><td>${t}</td><td><button class="key" aria-label="录制${t}"></button></td><td><button class="clear" aria-label="清除${t}" title="清除快捷键">${icon('x',14)}</button></td></tr>`).join('')}
+ </tbody></table>
+ <p>快捷键及窗口大小、位置保存在程序所在文件夹。草图仅在本次预览中保留设置。</p>`,
+ '<button class="btn" id="cancel">取消</button><button class="btn primary" id="save">保存</button>',
+ '<div id="warning" class="notice" role="alert" hidden>设置无法保存，程序所在文件夹为只读目录。仍可正常看图。</div>');
+ $('register').onclick=()=>{registered=true;$('associationNote').textContent='已模拟登记 5 种格式并打开“默认应用”页，需在系统页面确认。'};
+ $('unregister').onclick=()=>{registered=false;$('associationNote').textContent='已模拟取消关联，清除了本程序的格式登记信息。'};
+ all('.key').forEach((b,i)=>b.onclick=()=>{record=record===i?-1:i;updateKeys()});
+ all('.clear').forEach((b,i)=>b.onclick=()=>{draft[i]='';record=-1;updateKeys()});
+ $('restore').onclick=()=>{draft=defaults.slice();record=-1;updateKeys()};
+ $('clearAll').onclick=()=>{draft.fill('');record=-1;updateKeys()};
+ $('save').onclick=()=>{
+  if($('save').disabled)return;
+  bindings=draft.slice();closeDialog();refreshTools();showToast('已应用快捷键设置');
+ };
+ updateKeys();
+}
+function updateKeys(note=''){
+ const duplicates=[...new Set(draft.filter((k,i)=>k&&draft.indexOf(k)!==i))];
+ all('.key').forEach((b,i)=>{
+  const on=record===i;
+  b.textContent=on?'请按键…':draft[i]||'无';
+  b.classList.toggle('record',on);b.classList.toggle('muted',!on&&!draft[i]);
+  b.closest('tr').classList.toggle('conflict',duplicates.includes(draft[i]));
+  all('.clear')[i].disabled=!draft[i];
+ });
+ $('warning').hidden=!readOnly;
+ $('conflicts').hidden=!duplicates.length&&!note;
+ $('conflicts').textContent=duplicates.length?'快捷键冲突：'+duplicates.join('、')+' 已重复绑定，请修改后再保存。':note;
+ $('save').disabled=readOnly||duplicates.length>0||record>=0;
+}
+function stroke(e){
+ const k=e.key;
+ if(['Alt','AltGraph','Control','Shift','Meta','Dead','Process','Unidentified'].includes(k)||e.isComposing)return '';
+ const name=({ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',' ':'空格',Delete:'Delete',Backspace:'Backspace',Escape:'Esc'})[k]||(k.length===1?k.toUpperCase():k);
+ return [e.ctrlKey?'Ctrl':'',e.altKey?'Alt':'',e.shiftKey?'Shift':'',e.metaKey?'Win':'',name].filter(Boolean).join('+');
+}
+document.addEventListener('keydown',e=>{
+ const k=e.key;
+ if(e.altKey&&k==='F4')return;
+ if(dialog){
+  if(k==='Escape'){
+   e.preventDefault();
+   if(record>=0){record=-1;updateKeys()}else closeDialog();
+   return;
+  }
+  if(k==='Tab'){
+   if(record>=0){record=-1;updateKeys()}
+   const items=all('#modal button:not(:disabled)'),at=items.indexOf(document.activeElement);
+   if(at<0||(!e.shiftKey&&at===items.length-1)||(e.shiftKey&&at===0)){
+    e.preventDefault();items[e.shiftKey?items.length-1:0].focus();
+   }
+   return;
+  }
+  if(k==='Enter'){
+   if(dialog==='delete'){e.preventDefault();if(!e.repeat)performDelete()}
+   else if(record>=0){e.preventDefault();record=-1;updateKeys('Enter 用于确认，请选择其他快捷键。')}
+   return;
+  }
+  if(dialog==='settings'&&record>=0){
+   e.preventDefault();const key=stroke(e);
+   if(key&&!e.repeat){draft[record]=key;record=-1;updateKeys()}
+  }
+  return;
+ }
+ if(!menu.hidden&&k==='Escape'){menu.hidden=true;return}
+ if(k==='Tab'||k==='Escape'||k==='Enter'||e.defaultPrevented||e.target.tagName==='SELECT')return;
+ const key=stroke(e),a=key?bindings.indexOf(key):-1;
+ if(a<0)return;
+ e.preventDefault();
+ if(!e.repeat||a===1||a===2)action(a);
+});
+applyLayout();scenario(1);
+</script>
+</body>
+</html>

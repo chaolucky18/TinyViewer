@@ -1,0 +1,12 @@
+<Application x:Class="TinyPicViewer.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <SolidColorBrush x:Key="CanvasBrush" Color="#121418" />
+        <SolidColorBrush x:Key="ChromeBrush" Color="#1D2026" />
+        <SolidColorBrush x:Key="ToolbarBrush" Color="#242830" />
+        <SolidColorBrush x:Key="TextBrush" Color="#F2F5FA" />
+        <SolidColorBrush x:Key="MutedTextBrush" Color="#AAB2BF" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#75CAFF" />
+    </Application.Resources>
+</Application>
