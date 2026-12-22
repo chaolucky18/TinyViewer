@@ -918,7 +918,7 @@ namespace TinyViewer.Plugins
 3. **发布前安全与历史核查清单（WP7 必须逐项执行）**：
    - 核查 `git status --ignored` 与 `git ls-files`，确认不存在 `给自己看的备忘录agent不用看.txt`、本机测试图片、临时日志或个人绝对路径。
    - 核查 `git log --all --full-history -- "给自己看的备忘录agent不用看.txt"` 输出必须为空；若历史上曾误入，必须在公开推送前完成历史清理。
-   - 检索源码与文档中是否泄露个人本机路径（如 `C:\Users\...`、`E:\agentProj\...`），确保面向公众的 `README.md` 与 `CHANGELOG.md` 仅使用相对路径或通用占位路径。
+   - 检索源码与文档中是否泄露个人本机路径（如 `C:\Users\<username>\...`、本地工作盘绝对路径等），确保面向公众的 `README.md` 与 `CHANGELOG.md` 仅使用相对路径或通用占位路径。
 
 ### 7.2 文档目录整理与简体中文 `README.md` 蓝图
 

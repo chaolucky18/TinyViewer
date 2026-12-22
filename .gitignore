@@ -3,3 +3,17 @@
 **/bin/
 **/obj/
 **/__pycache__/
+
+# Local IDE & user settings
+.vs/
+.vscode/
+*.user
+*.suo
+*.tmp
+/settings.json
+
+# Private notes & local drafts
+给自己看的备忘录agent不用看.txt
+*备忘录*.txt
+*.local.txt
+*.local.md
