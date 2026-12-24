@@ -88,7 +88,7 @@ namespace TinyViewer
                 pluginManager.EnsureCatalogScanned();
                 RefreshDecoderSiblings();
                 RebuildPluginUiEntries();
-                if (DetailsPanel.Visibility == Visibility.Visible)
+                if (detailsOpen)
                 {
                     EnsureDetailPanelsMounted();
                     NotifyDetailPanels(isPanelVisible: true);
@@ -131,7 +131,7 @@ namespace TinyViewer
             RefreshDecoderSiblings();
             ReconcileLoadedPluginsAfterCatalogChange();
             RebuildPluginUiEntries();
-            if (DetailsPanel.Visibility == Visibility.Visible)
+            if (detailsOpen)
             {
                 EnsureDetailPanelsMounted();
                 NotifyDetailPanels(isPanelVisible: true);
@@ -213,7 +213,7 @@ namespace TinyViewer
                 return;
             }
             if (isPlaying) return; // Initial frame is sent by NotifyPluginsImageChanged.
-            bool visible = DetailsPanel.Visibility == Visibility.Visible;
+            bool visible = detailsOpen;
             if (loadedDetailPanels.Count == 0)
             {
                 return;
@@ -249,7 +249,7 @@ namespace TinyViewer
             }
 
             // Notify loaded detail-panel plugins (with accurate visibility so hidden panels do zero work).
-            bool detailsVisible = DetailsPanel.Visibility == Visibility.Visible;
+            bool detailsVisible = detailsOpen;
             if (detailsVisible && pluginManager.IsCatalogScanned)
             {
                 EnsureDetailPanelsMounted();
@@ -275,7 +275,7 @@ namespace TinyViewer
 
         private void EnsureDetailPanelsMounted()
         {
-            if (closing || DetailsPanel.Visibility != Visibility.Visible)
+            if (closing || !detailsOpen)
             {
                 return;
             }
@@ -334,13 +334,6 @@ namespace TinyViewer
         private FrameworkElement BuildDetailSectionContainer(DetailPanelSection section)
         {
             var stack = new StackPanel();
-            stack.Children.Add(new Border
-            {
-                Height = 1,
-                Background = new SolidColorBrush(Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF)),
-                Margin = new Thickness(0, 12, 0, 0)
-            });
-
             var heading = new StackPanel
             {
                 Style = (Style)FindResource("GroupHeading")
@@ -607,7 +600,7 @@ namespace TinyViewer
 
             var popup = new ContextMenu
             {
-                Width = 220,
+                Width = 240,
                 FontFamily = FontFamily,
                 FontSize = 13,
                 Template = PictureMenu.Template,
@@ -739,11 +732,13 @@ namespace TinyViewer
                 return;
             }
 
-            CanvasToolOverflowButton.Content = ActualWidth < 580 ? "▾" : "视图工具 ▾";
+            double width = ToolbarGrid.ActualWidth;
+            CanvasToolOverflowButton.Content = width < 580 ? null : "视图工具 ▾";
+            CanvasToolOverflowButton.CommandParameter = width < 580 ? FindResource("tools") : null;
             bool expand = ActualWidth >= CanvasToolExpandMinWidth && toolbarActionBindings.Count > 0;
             CanvasToolToolbarHost.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
             CanvasToolOverflowButton.Visibility = expand ? Visibility.Collapsed : Visibility.Visible;
-            CanvasToolSeparator.Visibility = ActualWidth < 580 ? Visibility.Collapsed : Visibility.Visible;
+            CanvasToolSeparator.Visibility = width < 580 ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void RefreshPluginInteractiveStates()
@@ -752,6 +747,8 @@ namespace TinyViewer
             bool isIdentity = Canvas.ViewTransform.IsIdentity;
 
             CanvasToolOverflowButton.IsEnabled = hasImage;
+            if (Canvas.HasActivePointerTool) HideArrows();
+            CanvasToolOverflowButton.Tag = Canvas.HasActivePointerTool ? "Selected" : null;
             ViewToolsMenu.IsEnabled = hasImage;
 
             foreach (ToolbarActionBinding binding in toolbarActionBindings)
@@ -806,6 +803,7 @@ namespace TinyViewer
                 activePointerToolId = toolId;
                 activePointerPluginEntry = owner;
                 Canvas.SetPointerToolMode(true, cursor ?? Cursors.Cross);
+                HideArrows();
             }
             else if (string.IsNullOrEmpty(toolId) ||
                      string.Equals(activePointerToolId, toolId, StringComparison.OrdinalIgnoreCase))

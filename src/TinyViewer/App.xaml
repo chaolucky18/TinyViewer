@@ -8,5 +8,100 @@
         <SolidColorBrush x:Key="TextBrush" Color="#F2F5FA" />
         <SolidColorBrush x:Key="MutedTextBrush" Color="#AAB2BF" />
         <SolidColorBrush x:Key="AccentBrush" Color="#75CAFF" />
+        <SolidColorBrush x:Key="CardBgBrush" Color="#1D2026" />
+        <SolidColorBrush x:Key="DialogBrush" Color="#272B32" />
+        <SolidColorBrush x:Key="PopoverBrush" Color="#292D35" />
+        <SolidColorBrush x:Key="DividerBrush" Color="#1CFFFFFF" />
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#24FFFFFF" />
+        <SolidColorBrush x:Key="AccentHoverBrush" Color="#99D8FF" />
+        <SolidColorBrush x:Key="AccentSurfaceBrush" Color="#23425A" />
+        <SolidColorBrush x:Key="DangerBrush" Color="#FFABA3" />
+        <SolidColorBrush x:Key="SubTextBrush" Color="#C2C9D3" />
+        <SolidColorBrush x:Key="SuccessBrush" Color="#81D8AE"/>
+        <Style TargetType="ToolTip">
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Background" Value="{StaticResource PopoverBrush}"/>
+            <Setter Property="BorderBrush" Value="#2EFFFFFF"/>
+            <Setter Property="Padding" Value="9,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Margin="8" CornerRadius="6" Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                            <Border.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity=".36"/></Border.Effect>
+                            <ContentPresenter/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Both panes reserve an inner margin for the overlaid vertical thumb. -->
+        <Style x:Key="PaneScrollViewer" TargetType="ScrollViewer">
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid Background="Transparent">
+                            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
+                                CanContentScroll="{TemplateBinding CanContentScroll}" Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                            <ScrollBar x:Name="PART_VerticalScrollBar" Orientation="Vertical"
+                                       HorizontalAlignment="Right" Width="12" Focusable="False"
+                                       Maximum="{TemplateBinding ScrollableHeight}"
+                                       ViewportSize="{TemplateBinding ViewportHeight}"
+                                       Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}">
+                                <ScrollBar.Template>
+                                    <ControlTemplate TargetType="ScrollBar">
+                                        <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                                            <Track.Resources>
+                                                <Style TargetType="RepeatButton">
+                                                    <Setter Property="Focusable" Value="False"/>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="RepeatButton">
+                                                                <Border Background="Transparent"/>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </Track.Resources>
+                                            <Track.DecreaseRepeatButton>
+                                                <RepeatButton Command="ScrollBar.PageUpCommand"/>
+                                            </Track.DecreaseRepeatButton>
+                                            <Track.Thumb>
+                                                <Thumb>
+                                                    <Thumb.Template>
+                                                        <ControlTemplate TargetType="Thumb">
+                                                            <Border Background="Transparent" Padding="0,2">
+                                                                <Border x:Name="Grip" Width="6" Background="#5B6471" CornerRadius="3"/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Grip" Property="Background" Value="#8594A8"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsDragging" Value="True">
+                                                                    <Setter TargetName="Grip" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Thumb.Template>
+                                                </Thumb>
+                                            </Track.Thumb>
+                                            <Track.IncreaseRepeatButton>
+                                                <RepeatButton Command="ScrollBar.PageDownCommand"/>
+                                            </Track.IncreaseRepeatButton>
+                                        </Track>
+                                    </ControlTemplate>
+                                </ScrollBar.Template>
+                            </ScrollBar>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Application.Resources>
 </Application>

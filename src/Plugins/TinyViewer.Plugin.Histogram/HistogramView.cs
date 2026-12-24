@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace TinyViewer.Plugin.Histogram
 {
@@ -31,6 +32,13 @@ namespace TinyViewer.Plugin.Histogram
         private readonly TextBlock rgbModeText;
         private readonly TextBlock lumaModeText;
         private readonly HistogramCanvas chartCanvas;
+        private readonly TextBlock placeholder = new()
+        {
+            Text = "暂无图像数据", FontSize = 12, Foreground = MutedTextBrush,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        };
+        private static bool Animate => SystemParameters.ClientAreaAnimation &&
+            Application.Current?.TryFindResource("TinyViewer.EnableAnimations") is not false;
         private readonly TextBlock meanValueText;
         private readonly TextBlock shadowValueText;
         private readonly TextBlock highlightValueText;
@@ -50,6 +58,7 @@ namespace TinyViewer.Plugin.Histogram
                 mode = value;
                 UpdateModeTabs();
                 chartCanvas.SetMode(mode);
+                RefreshChart();
             }
         }
 
@@ -113,7 +122,7 @@ namespace TinyViewer.Plugin.Histogram
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
                 ClipToBounds = true,
-                Child = chartCanvas
+                Child = new Grid { Children = { chartCanvas, placeholder } }
             };
             cardBody.Children.Add(chartFrame);
 
@@ -123,9 +132,9 @@ namespace TinyViewer.Plugin.Histogram
             summary.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             summary.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            summary.Children.Add(CreateStatCell("均亮", out meanValueText, HorizontalAlignment.Left, 0));
-            summary.Children.Add(CreateStatCell("暗部", out shadowValueText, HorizontalAlignment.Center, 1));
-            summary.Children.Add(CreateStatCell("高光", out highlightValueText, HorizontalAlignment.Right, 2));
+            summary.Children.Add(CreateStatCell("平均亮度", out meanValueText, 0));
+            summary.Children.Add(CreateStatCell("暗部", out shadowValueText, 1));
+            summary.Children.Add(CreateStatCell("高光", out highlightValueText, 2));
             cardBody.Children.Add(summary);
 
             card.Child = cardBody;
@@ -139,6 +148,7 @@ namespace TinyViewer.Plugin.Histogram
         {
             currentData = data ?? HistogramData.Empty;
             chartCanvas.SetData(currentData);
+            RefreshChart();
 
             if (currentData.SampledPixels <= 0)
             {
@@ -158,7 +168,16 @@ namespace TinyViewer.Plugin.Histogram
             UpdateData(HistogramData.Empty);
         }
 
-        private static Border CreateModeTab(TextBlock label, Action onClick)
+        private void RefreshChart()
+        {
+            bool empty = currentData.SampledPixels <= 0;
+            placeholder.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            chartCanvas.BeginAnimation(OpacityProperty, Animate && !empty
+                ? new DoubleAnimation(.45, 1, TimeSpan.FromMilliseconds(120)) { FillBehavior = FillBehavior.Stop }
+                : null);
+        }
+
+        private Border CreateModeTab(TextBlock label, Action onClick)
         {
             var border = new Border
             {
@@ -168,6 +187,8 @@ namespace TinyViewer.Plugin.Histogram
                 Cursor = Cursors.Hand,
                 Child = label
             };
+            border.MouseEnter += (_, _) => UpdateModeTabs();
+            border.MouseLeave += (_, _) => UpdateModeTabs();
             border.MouseLeftButtonDown += (_, e) =>
             {
                 onClick();
@@ -176,27 +197,26 @@ namespace TinyViewer.Plugin.Histogram
             return border;
         }
 
-        private static StackPanel CreateStatCell(string caption, out TextBlock valueText, HorizontalAlignment align, int column)
+        private static StackPanel CreateStatCell(string caption, out TextBlock valueText, int column)
         {
-            var panel = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = align
-            };
-            panel.Children.Add(new TextBlock
-            {
-                Text = caption + " ",
-                FontSize = 11,
-                Foreground = MutedTextBrush
-            });
+            var panel = new StackPanel();
             valueText = new TextBlock
             {
                 Text = "--",
-                FontSize = 11,
+                FontSize = 12,
                 Foreground = ValueTextBrush,
-                FontWeight = FontWeights.Medium
+                FontWeight = FontWeights.Medium,
+                TextAlignment = TextAlignment.Center
             };
             panel.Children.Add(valueText);
+            panel.Children.Add(new TextBlock
+            {
+                Text = caption,
+                FontSize = 11,
+                Foreground = MutedTextBrush,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 2, 0, 0)
+            });
             Grid.SetColumn(panel, column);
             return panel;
         }
@@ -210,10 +230,23 @@ namespace TinyViewer.Plugin.Histogram
 
         private static void ApplyTabStyle(Border tab, TextBlock text, bool active)
         {
-            tab.Background = active ? ActiveTabBgBrush : InactiveTabBgBrush;
-            tab.BorderBrush = active ? ActiveTabBorderBrush : InactiveTabBorderBrush;
-            text.Foreground = active ? ActiveTabFgBrush : InactiveTabFgBrush;
+            var background = active ? ActiveTabBgBrush : InactiveTabBgBrush;
+            if (tab.IsMouseOver)
+                background = new SolidColorBrush(active ? Color.FromRgb(47, 84, 112) : Color.FromRgb(47, 55, 68));
+            tab.Background = Transition(tab.Background, background);
+            tab.BorderBrush = Transition(tab.BorderBrush, active ? ActiveTabBorderBrush : InactiveTabBorderBrush);
+            text.Foreground = Transition(text.Foreground, active || tab.IsMouseOver ? ActiveTabFgBrush : InactiveTabFgBrush);
             text.FontWeight = active ? FontWeights.Medium : FontWeights.Normal;
+        }
+
+        private static Brush Transition(Brush previous, Brush next)
+        {
+            if (!Animate || previous is not SolidColorBrush from || next is not SolidColorBrush to || from.Color == to.Color)
+                return next;
+            var brush = new SolidColorBrush(to.Color);
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(from.Color, to.Color,
+                TimeSpan.FromMilliseconds(120)) { FillBehavior = FillBehavior.Stop });
+            return brush;
         }
 
         private static Brush Freeze(SolidColorBrush brush)

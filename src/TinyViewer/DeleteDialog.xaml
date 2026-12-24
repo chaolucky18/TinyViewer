@@ -4,7 +4,7 @@
         Focusable="True" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner" Width="408" SizeToContent="Height"
         Language="zh-CN" FontFamily="Microsoft YaHei UI" FontSize="14"
-        Background="#272B32" Foreground="{StaticResource TextBrush}" UseLayoutRounding="True">
+        Background="{StaticResource DialogBrush}" Foreground="{StaticResource TextBrush}" UseLayoutRounding="True">
     <Window.Resources>
         <Style TargetType="Button">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
@@ -34,21 +34,30 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <Border BorderThickness="1" BorderBrush="#48505C" Padding="24,20" Background="#272B32">
+    <Border BorderThickness="1" BorderBrush="#48505C" Padding="24,20" Background="{StaticResource DialogBrush}">
         <StackPanel>
             <DockPanel>
                 <Button x:Name="Dismiss" DockPanel.Dock="Right" Padding="6" Background="Transparent"
                         ToolTip="关闭" Click="CancelClicked">
                     <Path Data="M1,1 L13,13 M13,1 L1,13" Stroke="{StaticResource MutedTextBrush}" StrokeThickness="1.6"/>
                 </Button>
+                <Path x:Name="HeadingIcon" Margin="0,0,10,0" VerticalAlignment="Center" StrokeThickness="1.7"
+                      Stroke="{StaticResource AccentBrush}" StrokeLineJoin="Round"
+                      Data="M1,5 H21 M8,5 V2 H14 V5 M4,5 L5,20 H17 L18,5 M9,9 V16 M13,9 V16"/>
                 <TextBlock x:Name="Heading" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
             <TextBlock x:Name="Target" Margin="0,16,0,8" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
             <TextBlock x:Name="Message" TextWrapping="Wrap" LineHeight="23"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
                 <Button x:Name="Cancel" Content="取消   Esc" IsCancel="True" Margin="0,0,8,0"/>
-                <Button x:Name="Confirm" Content="确认删除   Enter" Background="{StaticResource AccentBrush}"
+                <Grid>
+                    <Button x:Name="Confirm" Content="确认删除   Enter" Background="{StaticResource AccentBrush}"
                         Foreground="#122535" FontWeight="Medium" IsDefault="True" Click="ConfirmClicked"/>
+                    <Border x:Name="UnlockLine" Visibility="Collapsed" Height="3" CornerRadius="1.5" VerticalAlignment="Bottom"
+                            Margin="4,0,4,1" Background="{StaticResource DangerBrush}" IsHitTestVisible="False">
+                        <Border.RenderTransform><ScaleTransform x:Name="UnlockScale" ScaleX="0"/></Border.RenderTransform>
+                    </Border>
+                </Grid>
             </StackPanel>
         </StackPanel>
     </Border>

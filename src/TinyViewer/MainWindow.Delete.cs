@@ -25,7 +25,7 @@ namespace TinyViewer
             {
                 bool missing = ImageFiles.Missing(target);
                 bool permanent = !missing && !canRecycle(target);
-                if (!missing && new DeleteDialog(this, target, permanent).ShowDialog() != true) return;
+                if (!missing && ShowModal(new DeleteDialog(this, target, permanent)) != true) return;
 
                 IsEnabled = false;
                 released = true;
@@ -51,7 +51,7 @@ namespace TinyViewer
                         removed = true;
                         return;
                     }
-                    if (new DeleteDialog(this, target, permanent: true).ShowDialog() != true) return;
+                    if (ShowModal(new DeleteDialog(this, target, permanent: true)) != true) return;
                 }
                 FileDeletion.Permanent(target);
                 removed = true;
@@ -60,7 +60,7 @@ namespace TinyViewer
             {
                 removed = ImageFiles.Missing(target);
                 if (!closing && (!removed || error is not (System.IO.FileNotFoundException or System.IO.DirectoryNotFoundException)))
-                    new DeleteDialog(this, target, error: FileDeletion.Failure(error, target)).ShowDialog();
+                    ShowModal(new DeleteDialog(this, target, error: FileDeletion.Failure(error, target)));
             }
             finally
             {

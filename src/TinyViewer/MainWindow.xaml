@@ -11,10 +11,12 @@
         FontFamily="Microsoft YaHei UI"
         FontSize="14"
         Language="zh-CN"
-        AllowDrop="True" PreviewDragOver="OnDragOver" PreviewDrop="OnDrop"
+        AllowDrop="True" PreviewDragLeave="OnDragLeave" PreviewDragEnter="OnDragOver" PreviewDragOver="OnDragOver" PreviewDrop="OnDrop"
         Loaded="OnLoaded"
         UseLayoutRounding="True">
     <Window.Resources>
+        <Geometry x:Key="external">M14 3h7v7M21 3L11 13M9 5H4v15h15v-5</Geometry>
+        <Geometry x:Key="tools">M2 4h3m4 0h5M2 10h7m4 0h1M2 16h3m4 0h5M5 2v4h4V2ZM9 8v4h4V8ZM5 14v4h4v-4ZM17 9l3 3 3-3</Geometry>
         <Geometry x:Key="folder">M3 19V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M3 19a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1l2-8H6z</Geometry>
         <Geometry x:Key="left">m14.5 5-7 7 7 7</Geometry>
         <Geometry x:Key="right">m9.5 5 7 7-7 7</Geometry>
@@ -40,6 +42,17 @@
             <Setter Property="Margin" Value="8,0" />
             <Setter Property="Background" Value="#24FFFFFF" />
         </Style>
+        <Style x:Key="MenuSurface" TargetType="Border">
+            <Setter Property="Margin" Value="10"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="Background" Value="{StaticResource PopoverBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="Effect">
+                <Setter.Value><DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity=".32"/></Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="ToolbarButton" TargetType="Button">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="Background" Value="Transparent" />
@@ -53,14 +66,19 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Surface" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Path x:Name="Glyph" Style="{StaticResource Icon}" Data="{TemplateBinding CommandParameter}" />
-                                <ContentPresenter x:Name="Label" Margin="7,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
+                        <Grid x:Name="Face" local:Motion.Pressed="{TemplateBinding IsPressed}" RenderTransformOrigin=".5,.5" Background="Transparent">
+                            <Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
+                            <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6"/>
+                            <Border x:Name="Hover" Background="#30A6C4E8" CornerRadius="6" Opacity="0"
+                                    local:Motion.Highlight="{TemplateBinding IsMouseOver}"/>
+                            <Border Padding="{TemplateBinding Padding}" BorderThickness="1">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path x:Name="Glyph" Style="{StaticResource Icon}" Data="{TemplateBinding CommandParameter}"/>
+                                    <ContentPresenter x:Name="Label" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="CommandParameter" Value="{x:Null}">
                                 <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed" />
@@ -70,17 +88,18 @@
                                 <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
                             </Trigger>
                             <Trigger Property="Tag" Value="Selected">
-                                <Setter TargetName="Surface" Property="Background" Value="#23425A" />
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource AccentSurfaceBrush}" />
                                 <Setter Property="Foreground" Value="#9CDCFF" />
                             </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="#424C59" />
+                            <Trigger Property="Tag" Value="ZoomSelected">
+                                <Setter Property="Foreground" Value="{StaticResource AccentHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Surface" Property="Opacity" Value="0.4" />
+                                <Setter TargetName="Face" Property="Opacity" Value="0.4" />
+                                <Setter TargetName="Hover" Property="Visibility" Value="Hidden"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -94,33 +113,29 @@
             <Setter Property="BorderBrush" Value="#25FFFFFF" />
             <Setter Property="Background" Value="#EC252931" />
             <Setter Property="Visibility" Value="Collapsed" />
-            <Style.Triggers>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding IsMouseOver, ElementName=Viewport}" Value="True" />
-                        <Condition Binding="{Binding IsMouseCaptured, ElementName=Canvas}" Value="False" />
-                        <Condition Binding="{Binding IsEnabled, ElementName=NextButton}" Value="True" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Visibility" Value="Visible" />
-                </MultiDataTrigger>
-            </Style.Triggers>
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Effect">
+                <Setter.Value><DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity=".38"/></Setter.Value>
+            </Setter>
+            <EventSetter Event="MouseEnter" Handler="ArrowHover"/>
+            <EventSetter Event="MouseLeave" Handler="ArrowHover"/>
         </Style>
         <Style x:Key="PictureCommand" TargetType="MenuItem">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
-                        <Border x:Name="Item" CornerRadius="5" Background="Transparent" Padding="10,8">
-                            <DockPanel>
+                        <Grid x:Name="Item" Background="Transparent">
+                            <Border CornerRadius="5" Background="#424C59" Opacity="0"
+                                    local:Motion.Highlight="{TemplateBinding IsHighlighted}"/>
+                            <DockPanel Margin="10,8">
                                 <Path Data="{TemplateBinding Tag}" Style="{StaticResource Icon}" Margin="0,0,12,0" Width="16" Height="16" />
-                                <TextBlock DockPanel.Dock="Right" Foreground="{StaticResource MutedTextBrush}" Text="{TemplateBinding InputGestureText}" />
+                                <TextBlock DockPanel.Dock="Right" Foreground="{StaticResource MutedTextBrush}" Margin="12,0,0,0" Text="{TemplateBinding InputGestureText}" />
                                 <TextBlock Text="{TemplateBinding Header}" />
                             </DockPanel>
-                        </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Item" Property="Background" Value="#424C59" />
-                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Item" Property="Opacity" Value="0.4" />
                             </Trigger>
@@ -135,26 +150,24 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
                         <Grid>
-                            <Border x:Name="Item" CornerRadius="5" Background="Transparent" Padding="10,8">
-                                <DockPanel>
+                            <Grid x:Name="Item" Background="Transparent">
+                                <Border CornerRadius="5" Background="#424C59" Opacity="0"
+                                        local:Motion.Highlight="{TemplateBinding IsHighlighted}"/>
+                                <DockPanel Margin="10,8">
                                     <Path Data="{TemplateBinding Tag}" Style="{StaticResource Icon}" Margin="0,0,12,0" Width="16" Height="16" />
                                     <TextBlock DockPanel.Dock="Right" Foreground="{StaticResource MutedTextBrush}" Text="▸" Margin="8,0,0,0" />
                                     <TextBlock Text="{TemplateBinding Header}" />
                                 </DockPanel>
-                            </Border>
-                            <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="2" VerticalOffset="-4"
+                            </Grid>
+                            <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-10" VerticalOffset="-15"
                                    IsOpen="{TemplateBinding IsSubmenuOpen}" AllowsTransparency="True"
-                                   Focusable="False" PopupAnimation="Fade">
-                                <Border Background="#292D35" BorderBrush="#26FFFFFF" BorderThickness="1"
-                                        Padding="5" CornerRadius="9" MinWidth="200">
+                                   Focusable="False" PopupAnimation="{DynamicResource TinyViewer.MenuAnimation}">
+                                <Border Style="{StaticResource MenuSurface}" MinWidth="200">
                                     <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
                                 </Border>
                             </Popup>
                         </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Item" Property="Background" Value="#424C59" />
-                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Item" Property="Opacity" Value="0.4" />
                             </Trigger>
@@ -180,16 +193,61 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="DetailCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBgBrush}"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+            <Setter Property="Padding" Value="10"/>
+        </Style>
+        <Style x:Key="FieldRow" TargetType="DockPanel">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#10FFFFFF"/>
+                </Trigger>
+                <Trigger Property="Tag" Value="无"><Setter Property="Background" Value="Transparent"/></Trigger>
+                <Trigger Property="Tag" Value=""><Setter Property="Background" Value="Transparent"/></Trigger>
+                <Trigger Property="Tag" Value="{x:Null}"><Setter Property="Background" Value="Transparent"/></Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="CopyField" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
+            <Setter Property="DockPanel.Dock" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="MinWidth" Value="26"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Margin" Value="2,0,0,0"/>
+            <Setter Property="Padding" Value="2"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Visibility" Value="Hidden"/>
+            <Setter Property="CommandParameter">
+                <Setter.Value><Geometry>M8 8 H21 V21 H8 Z M5 16 H3 V3 H16 V5</Geometry></Setter.Value>
+            </Setter>
+            <Setter Property="ToolTip" Value="复制"/>
+            <EventSetter Event="Click" Handler="CopyDetail"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DockPanel}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <Trigger Property="Tag" Value="无"><Setter Property="Visibility" Value="Hidden"/></Trigger>
+                <Trigger Property="Tag" Value=""><Setter Property="Visibility" Value="Hidden"/></Trigger>
+                <Trigger Property="Tag" Value="{x:Null}"><Setter Property="Visibility" Value="Hidden"/></Trigger>
+            </Style.Triggers>
+        </Style>
         <DataTemplate x:Key="DetailRow">
-            <DockPanel Margin="0,8">
-                <TextBlock Text="{Binding Key}" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,8,0" />
-                <TextBox Style="{StaticResource DetailValue}" TextAlignment="Right"
-                         AutomationProperties.Name="{Binding Key}" Text="{Binding Value, Mode=OneWay}" />
+            <DockPanel Style="{StaticResource FieldRow}" Tag="{Binding Value}">
+                <Button Style="{StaticResource CopyField}" Tag="{Binding Value}" AutomationProperties.Name="{Binding Key, StringFormat=复制{0}}"/>
+                <TextBlock Text="{Binding Key}" Foreground="{StaticResource MutedTextBrush}" Margin="2,4,6,4" MaxWidth="66" TextWrapping="Wrap"/>
+                <TextBox Style="{StaticResource DetailValue}" TextAlignment="Right" Margin="0,4,2,4"
+                         AutomationProperties.Name="{Binding Key}" Text="{Binding Value, Mode=OneWay}"/>
             </DockPanel>
         </DataTemplate>
         <Style x:Key="GroupHeading" TargetType="StackPanel">
             <Setter Property="Orientation" Value="Horizontal" />
-            <Setter Property="Margin" Value="0,16,0,8" />
+            <Setter Property="Margin" Value="0,0,0,7" />
             <Setter Property="TextElement.Foreground" Value="#A0D5FF" />
             <Setter Property="TextElement.FontWeight" Value="Medium" />
         </Style>
@@ -204,16 +262,17 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid Grid.ColumnSpan="2" Background="{StaticResource ToolbarBrush}">
+        <Grid x:Name="ToolbarGrid" Grid.ColumnSpan="2" Background="{StaticResource ToolbarBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="10,0,0,0">
+            <Border Grid.ColumnSpan="3" Height="1" VerticalAlignment="Bottom" Background="#18FFFFFF" IsHitTestVisible="False"/>
+            <StackPanel x:Name="BrowseGroup" Orientation="Horizontal" HorizontalAlignment="Left" Margin="10,0,0,0">
                 <Button x:Name="OpenButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource folder}"
                         Content="打开图片" ToolTip="打开图片" AutomationProperties.Name="打开图片" Click="OpenClicked" />
-                <Border Style="{StaticResource Separator}" />
+                <Border x:Name="BrowseSeparator" Style="{StaticResource Separator}" />
                 <Button x:Name="PreviousButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource left}"
                         ToolTip="上一张 (←)" AutomationProperties.Name="上一张" Click="PreviousClicked" IsEnabled="False" />
                 <Button x:Name="NextButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource right}"
@@ -221,14 +280,22 @@
             </StackPanel>
             <Border x:Name="ZoomControls" Grid.Column="1" CornerRadius="8" Background="#191C22" Padding="3" IsEnabled="False"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                    <Button x:Name="FitButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource fit}"
-                            Content="适应窗口" ToolTip="适应窗口" AutomationProperties.Name="适应窗口" Click="FitClicked" Height="30" FontSize="13" />
-                    <Button x:Name="ActualButton" Style="{StaticResource ToolbarButton}" Content="100%" ToolTip="100% 原始尺寸"
-                            Click="ActualSizeClicked" Height="30" FontSize="13" MinWidth="56" />
-                </StackPanel>
+                <Grid x:Name="ZoomTrack">
+                    <Canvas IsHitTestVisible="False">
+                        <Border x:Name="ZoomHighlightPill" Width="0" Height="30" Opacity="0" CornerRadius="6"
+                                Background="{StaticResource AccentSurfaceBrush}">
+                            <Border.RenderTransform><TranslateTransform x:Name="PillOffset"/></Border.RenderTransform>
+                        </Border>
+                    </Canvas>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="FitButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource fit}"
+                                Content="适应窗口" ToolTip="适应窗口" AutomationProperties.Name="适应窗口" Click="FitClicked" Height="30" FontSize="13" />
+                        <Button x:Name="ActualButton" Style="{StaticResource ToolbarButton}" Content="100%" ToolTip="100% 原始尺寸"
+                                Click="ActualSizeClicked" Height="30" FontSize="13" MinWidth="56" />
+                    </StackPanel>
+                </Grid>
             </Border>
-            <StackPanel Orientation="Horizontal" Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,10,0">
+            <StackPanel x:Name="ActionGroup" Orientation="Horizontal" Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,10,0">
                 <StackPanel x:Name="CanvasToolToolbarHost" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed" />
                 <Button x:Name="CanvasToolOverflowButton" Style="{StaticResource ToolbarButton}" Content="视图工具 ▾"
                         ToolTip="视图工具" AutomationProperties.Name="视图工具" Click="CanvasToolOverflowClicked"
@@ -238,14 +305,14 @@
                         AutomationProperties.Name="详细信息" ToolTip="详细信息" Click="ToggleDetails" Focusable="False" />
                 <Button x:Name="SettingsButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource gear}" Content="设置"
                         AutomationProperties.Name="设置" ToolTip="设置" Click="SettingsClicked" Focusable="False" />
-                <Border Style="{StaticResource Separator}" />
+                <Border x:Name="DeleteSeparator" Style="{StaticResource Separator}" />
                 <Button x:Name="DeleteButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource trash}"
                         Content="删除" ToolTip="删除当前图片" Foreground="#FFABA3" Focusable="False" Click="DeleteClicked" IsEnabled="False" />
             </StackPanel>
         </Grid>
         <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True">
             <Grid.ContextMenu>
-                <ContextMenu x:Name="PictureMenu" Width="260" FontFamily="Microsoft YaHei UI" FontSize="13">
+                <ContextMenu x:Name="PictureMenu" MinWidth="260" FontFamily="Microsoft YaHei UI" FontSize="13">
                     <ContextMenu.Resources>
                         <Style TargetType="MenuItem" BasedOn="{StaticResource PictureCommand}" />
                         <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
@@ -260,7 +327,7 @@
                     </ContextMenu.Resources>
                     <ContextMenu.Template>
                         <ControlTemplate TargetType="ContextMenu">
-                            <Border Background="#292D35" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="5" CornerRadius="9">
+                            <Border Style="{StaticResource MenuSurface}">
                                 <ItemsPresenter />
                             </Border>
                         </ControlTemplate>
@@ -270,73 +337,166 @@
                     <MenuItem Header="上一张" Tag="{StaticResource left}" InputGestureText="←" Click="PreviousClicked" x:Name="PreviousButtonMenu" IsEnabled="False" />
                     <MenuItem Header="下一张" Tag="{StaticResource right}" InputGestureText="→" Click="NextClicked" x:Name="NextButtonMenu" IsEnabled="False" />
                     <MenuItem x:Name="ZoomMenu" Tag="{StaticResource fit}" Click="ToggleClicked" IsEnabled="False" />
-                    <MenuItem x:Name="ViewToolsMenu" Header="视图工具" Style="{StaticResource PictureSubMenu}"
+                    <MenuItem x:Name="ViewToolsMenu" Tag="{StaticResource tools}" Header="视图工具" Style="{StaticResource PictureSubMenu}"
                               SubmenuOpened="ViewToolsSubmenuOpened" Visibility="Collapsed" IsEnabled="False" />
                     <MenuItem x:Name="AnimationMenu" Visibility="Collapsed" Click="AnimationClicked" />
                     <MenuItem x:Name="InfoMenu" Header="打开详细信息面板" Tag="{StaticResource info}" Click="ToggleDetails" />
                     <MenuItem x:Name="SettingsMenu" Header="进入设置" Tag="{StaticResource gear}" Click="SettingsClicked" />
                     <Separator x:Name="ExternalToolsSeparator" Background="#16FFFFFF" Visibility="Collapsed" />
-                    <MenuItem x:Name="ExternalToolsMenu" Header="外部工具" Style="{StaticResource PictureSubMenu}" Visibility="Collapsed" />
+                    <MenuItem x:Name="ExternalToolsMenu" Tag="{StaticResource external}" Header="外部工具" Style="{StaticResource PictureSubMenu}" Visibility="Collapsed" />
                     <Separator Background="#16FFFFFF" />
                     <MenuItem x:Name="DeleteMenu" Header="删除当前图片" Tag="{StaticResource trash}" Foreground="#FFABA3"
                               Focusable="False" Click="DeleteClicked" IsEnabled="False" />
                 </ContextMenu>
             </Grid.ContextMenu>
             <local:ImageCanvas x:Name="Canvas" />
-            <Grid x:Name="PluginOverlayLayer" IsHitTestVisible="False" />
-            <Button x:Name="EmptyOpen" Content="拖入图片，或点击这里打开" FontSize="18" Height="56"
-                    Padding="18,12" Style="{StaticResource ToolbarButton}" Focusable="True" Background="#242830"
-                    HorizontalAlignment="Center" VerticalAlignment="Center" Click="OpenClicked" />
+            <Grid x:Name="PluginOverlayLayer" Panel.ZIndex="2" IsHitTestVisible="False" />
+            <Button x:Name="EmptyOpen" Content="拖入图片，或点击打开" Cursor="Hand" Margin="8"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Click="OpenClicked"
+                    MouseEnter="EmptyHover" MouseLeave="EmptyHover">
+                <Button.RenderTransform><TranslateTransform/></Button.RenderTransform>
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Viewbox StretchDirection="DownOnly">
+                            <Grid>
+                                <Border Background="{StaticResource CardBgBrush}" CornerRadius="16"/>
+                                <Rectangle RadiusX="16" RadiusY="16" Stroke="#556272" StrokeDashArray="4 3"/>
+                                <Rectangle x:Name="Highlight" RadiusX="16" RadiusY="16" StrokeDashArray="4 3"
+                                           Stroke="{StaticResource AccentBrush}" Fill="#1075CAFF" Opacity="0"/>
+                                <StackPanel Margin="32,22" HorizontalAlignment="Center">
+                                    <Path Width="40" Height="40" HorizontalAlignment="Center" StrokeThickness="2"
+                                          Stroke="{StaticResource AccentBrush}" StrokeLineJoin="Round"
+                                          Data="M7,8 V5 Q7,2 10,2 H35 Q38,2 38,5 V28 Q38,31 35,31 H33 M5,9 H29 Q32,9 32,12 V34 Q32,37 29,37 H5 Q2,37 2,34 V12 Q2,9 5,9 M2,31 L11,22 17,28 22,23 32,33 M24,17 A3,3 0 1 1 18,17 A3,3 0 1 1 24,17"/>
+                                    <TextBlock Margin="0,12,0,8" FontSize="17" Foreground="{StaticResource TextBrush}"
+                                               Text="{TemplateBinding Content}" TextAlignment="Center"/>
+                                    <Border x:Name="KeyBadge" HorizontalAlignment="Center" Background="{StaticResource AccentSurfaceBrush}"
+                                            CornerRadius="10" Padding="10,2" Margin="0,0,0,10">
+                                        <TextBlock Text="{TemplateBinding Tag}" Foreground="{StaticResource AccentHoverBrush}" FontSize="12"/>
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <StackPanel.Resources>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{StaticResource ToolbarBrush}"/>
+                                                <Setter Property="Padding" Value="5,2"/>
+                                                <Setter Property="CornerRadius" Value="4"/>
+                                                <Setter Property="Margin" Value="2,0"/>
+                                                <Setter Property="TextElement.Foreground" Value="{StaticResource MutedTextBrush}"/>
+                                                <Setter Property="TextElement.FontSize" Value="11"/>
+                                            </Style>
+                                        </StackPanel.Resources>
+                                        <Border><TextBlock Text="JPG"/></Border>
+                                        <Border><TextBlock Text="PNG"/></Border>
+                                        <Border><TextBlock Text="BMP"/></Border>
+                                        <Border><TextBlock Text="GIF"/></Border>
+                                        <Border><TextBlock Text="WebP"/></Border>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Viewbox>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value=""><Setter TargetName="KeyBadge" Property="Visibility" Value="Collapsed"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Highlight" Property="Opacity" Value="1"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.86"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+            <Grid x:Name="DropOverlay" Panel.ZIndex="4" IsHitTestVisible="False" Background="#CA121418"
+                  Opacity="0" Visibility="Collapsed">
+                <Rectangle x:Name="DropFrame" Margin="14" RadiusX="14" RadiusY="14" StrokeThickness="2" StrokeDashArray="4 3"/>
+                <TextBlock x:Name="DropLabel" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="18"
+                           Foreground="{Binding Stroke, ElementName=DropFrame}"/>
+            </Grid>
             <local:AnimationControlBar x:Name="AnimationBar" Panel.ZIndex="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16,0,16,18" />
-            <Border x:Name="NoticeHost" Visibility="Collapsed" Background="#E0181B21" BorderBrush="#26FFFFFF"
-                    BorderThickness="1" CornerRadius="24" Padding="20,10" Margin="24"
-                    HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                <TextBlock x:Name="Notice" FontSize="18" TextWrapping="Wrap" TextAlignment="Center"
-                           Foreground="{StaticResource TextBrush}" />
+            <Border x:Name="ZoomHud" Panel.ZIndex="3" Visibility="Collapsed" Opacity="0"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="#DC1E222A" BorderBrush="#2EFFFFFF" BorderThickness="1"
+                    CornerRadius="18" Padding="14,6" IsHitTestVisible="False">
+                <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity=".35"/></Border.Effect>
+                <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                <TextBlock x:Name="ZoomHudText" FontFamily="Consolas, Microsoft YaHei UI" FontSize="15"
+                           FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+            </Border>
+            <Border x:Name="NoticeHost" Panel.ZIndex="3" Visibility="Collapsed" Background="{StaticResource PopoverBrush}"
+                    BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" Padding="16,10" MaxWidth="460"
+                    HorizontalAlignment="Center" IsHitTestVisible="False">
+                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity=".4"/></Border.Effect>
+                <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                <DockPanel>
+                    <Ellipse x:Name="NoticeDot" Width="7" Height="7" Margin="0,0,9,0"/>
+                    <Path x:Name="Spinner" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" Data="M9,2 A7,7 0 1 1 2,9" Width="18" Height="18" Margin="0,0,9,0"
+                          VerticalAlignment="Center" RenderTransformOrigin=".5,.5">
+                        <Path.RenderTransform><RotateTransform x:Name="Spin"/></Path.RenderTransform>
+                    </Path>
+                    <Path x:Name="ErrorIcon" Stroke="{StaticResource DangerBrush}" StrokeThickness="2" Margin="0,1,12,0"
+                          VerticalAlignment="Top" Data="M12,2 L23,22 H1 Z M12,9 V15 M12,18 V19" StrokeLineJoin="Round"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="ErrorHeading" Text="图片加载失败" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="Notice" FontSize="13.5" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+                    </StackPanel>
+                </DockPanel>
             </Border>
             <Button x:Name="PrevArrow" Style="{StaticResource Arrow}" HorizontalAlignment="Left" CommandParameter="{StaticResource left}"
-                    AutomationProperties.Name="上一张" Click="PreviousClicked" />
+                    AutomationProperties.Name="上一张" Click="PreviousClicked">
+                <Button.RenderTransform><TranslateTransform X="-10"/></Button.RenderTransform>
+            </Button>
             <Button x:Name="NextArrow" Style="{StaticResource Arrow}" HorizontalAlignment="Right" CommandParameter="{StaticResource right}"
-                    AutomationProperties.Name="下一张" Click="NextClicked" />
+                    AutomationProperties.Name="下一张" Click="NextClicked">
+                <Button.RenderTransform><TranslateTransform X="10"/></Button.RenderTransform>
+            </Button>
         </Grid>
-        <Border x:Name="DetailsPanel" Grid.Row="1" Grid.Column="1" Visibility="Collapsed" Width="296"
+        <Border x:Name="DetailsPanel" Grid.Row="1" Grid.Column="1" Visibility="Collapsed" Width="0" ClipToBounds="True"
                 Background="{StaticResource ToolbarBrush}" BorderBrush="#24FFFFFF" BorderThickness="1,0,0,0"
                 TextElement.FontSize="13">
-            <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="16,12,8,0">
+            <DockPanel x:Name="DetailsContent" Opacity="0" HorizontalAlignment="Left">
+                <DockPanel.RenderTransform><TranslateTransform x:Name="DetailsOffset" X="14"/></DockPanel.RenderTransform>
+                <DockPanel DockPanel.Dock="Top" Margin="16,8,8,8">
                     <Button x:Name="CloseInfoButton" DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}"
                             Focusable="False" AutomationProperties.Name="关闭详细信息面板" ToolTip="关闭详细信息面板"
                             Click="ToggleDetails" Content="×" FontSize="22" />
                     <TextBlock Text="详细信息" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
-                <ScrollViewer x:Name="DetailsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Margin="16,0,16,16">
-                        <StackPanel Style="{StaticResource GroupHeading}">
-                            <Path Style="{StaticResource Icon}" Data="{StaticResource folder}" Margin="0,0,8,0" />
-                            <TextBlock Text="文件位置" />
-                        </StackPanel>
-                        <TextBlock Text="文件路径" Foreground="{StaticResource MutedTextBrush}" Margin="0,8,0,4" />
-                        <TextBox x:Name="PathValue" Style="{StaticResource DetailValue}" Text="无" AutomationProperties.Name="文件路径" />
-                        <Border Height="1" Background="#1CFFFFFF" Margin="0,16,0,0" />
-                        <StackPanel Style="{StaticResource GroupHeading}">
-                            <Path Style="{StaticResource Icon}" Margin="0,0,8,0"
-                                  Data="M3 6H7L9 3H15L17 6H21V20H3ZM16 13a4 4 0 1 1-8 0a4 4 0 1 1 8 0" />
-                            <TextBlock Text="拍摄信息 · EXIF" />
-                        </StackPanel>
-                        <ItemsControl x:Name="CameraRows" ItemTemplate="{StaticResource DetailRow}" />
-                        <Border Height="1" Background="#1CFFFFFF" Margin="0,8,0,0" />
-                        <StackPanel Style="{StaticResource GroupHeading}">
-                            <Path Style="{StaticResource Icon}" Margin="0,0,8,0"
-                                  Data="M12 22Q4 14 4 10a8 8 0 1 1 16 0Q20 14 12 22ZM15 10a3 3 0 1 1-6 0a3 3 0 1 1 6 0" />
-                            <TextBlock Text="GPS 经纬度" />
-                        </StackPanel>
-                        <ItemsControl x:Name="GpsRows" ItemTemplate="{StaticResource DetailRow}" />
+                <ScrollViewer x:Name="DetailsScroll" Style="{DynamicResource PaneScrollViewer}">
+                    <StackPanel Margin="12,0,12,12">
+                        <Border Style="{StaticResource DetailCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource GroupHeading}">
+                                    <Path Style="{StaticResource Icon}" Data="{StaticResource folder}" Margin="0,0,8,0" />
+                                    <TextBlock Text="文件位置" />
+                                </StackPanel>
+                                <DockPanel Style="{StaticResource FieldRow}" Tag="{Binding Text, ElementName=PathValue}">
+                                    <Button Style="{StaticResource CopyField}" Tag="{Binding Text, ElementName=PathValue}" AutomationProperties.Name="复制文件路径"/>
+                                    <TextBox x:Name="PathValue" Style="{StaticResource DetailValue}" Margin="2,4" Text="无" AutomationProperties.Name="文件路径"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource DetailCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource GroupHeading}">
+                                    <Path Style="{StaticResource Icon}" Margin="0,0,8,0"
+                                          Data="M3 6H7L9 3H15L17 6H21V20H3ZM16 13a4 4 0 1 1-8 0a4 4 0 1 1 8 0" />
+                                    <TextBlock Text="拍摄信息 · EXIF" />
+                                </StackPanel>
+                                <ItemsControl x:Name="CameraRows" ItemTemplate="{StaticResource DetailRow}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource DetailCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource GroupHeading}">
+                                    <Path Style="{StaticResource Icon}" Margin="0,0,8,0"
+                                          Data="M12 22Q4 14 4 10a8 8 0 1 1 16 0Q20 14 12 22ZM15 10a3 3 0 1 1-6 0a3 3 0 1 1 6 0" />
+                                    <TextBlock Text="GPS 经纬度" />
+                                </StackPanel>
+                                <ItemsControl x:Name="GpsRows" ItemTemplate="{StaticResource DetailRow}" />
+                            </StackPanel>
+                        </Border>
                         <StackPanel x:Name="DetailPluginSectionsHost" Visibility="Collapsed" />
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
         </Border>
-        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource ChromeBrush}" Padding="14,6" MinHeight="36"
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource ChromeBrush}" BorderThickness="0,1,0,0" BorderBrush="#18FFFFFF" Padding="14,6" MinHeight="36"
                 TextElement.FontSize="13" TextElement.Foreground="#BCC4CF">
             <DockPanel VerticalAlignment="Center">
                 <TextBlock x:Name="CountStatus" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="#E2E9F4" />
@@ -350,5 +510,7 @@
                 </WrapPanel>
             </DockPanel>
         </Border>
+        <Border x:Name="ModalBackdrop" Grid.RowSpan="3" Grid.ColumnSpan="2" Panel.ZIndex="99"
+                Background="Black" Opacity="0" IsHitTestVisible="False"/>
     </Grid>
 </Window>

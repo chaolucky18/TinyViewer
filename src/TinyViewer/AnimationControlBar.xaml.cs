@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 
 namespace TinyViewer
 {
@@ -15,6 +17,9 @@ namespace TinyViewer
         private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(117, 202, 255));
         private bool updating;
         private bool compact;
+        private bool dragging;
+        private AnimatedImage timeline;
+        private readonly ToolTip preview = new();
 
         internal event Action<double> SpeedSelected;
         internal event Action<int> SeekRequested;
@@ -30,14 +35,73 @@ namespace TinyViewer
                 item.Click += (_, _) => SpeedSelected?.Invoke(speed);
                 SpeedMenu.Items.Add(item);
             }
+            ProgressSlider.ToolTip = preview;
+            ProgressSlider.MouseEnter += (_, _) => UpdateTrack();
+            ProgressSlider.MouseLeave += (_, _) => UpdateTrack();
+            ProgressSlider.PreviewMouseMove += (_, e) => PreviewFrame(e.GetPosition(ProgressSlider));
             ProgressSlider.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler(
-                (_, _) => ScrubbingChanged?.Invoke(true)), true);
+                (_, _) => SetDragging(true)), true);
             ProgressSlider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(
-                (_, _) => ScrubbingChanged?.Invoke(false)), true);
+                (_, _) => SetDragging(false)), true);
             ProgressSlider.ValueChanged += (_, e) =>
             {
                 if (!updating) SeekRequested?.Invoke((int)Math.Round(e.NewValue));
             };
+        }
+
+        internal void ResetTimeline()
+        {
+            timeline = null;
+            preview.IsOpen = false;
+            dragging = false;
+            UpdateTrack();
+        }
+
+        private void SetDragging(bool active)
+        {
+            dragging = active;
+            UpdateTrack();
+            ScrubbingChanged?.Invoke(active);
+        }
+
+        private Track TrackElement => ProgressSlider.Template?.FindName("PART_Track", ProgressSlider) as Track;
+
+        private void PreviewFrame(Point position)
+        {
+            if (timeline == null || TrackElement is not Track track || track.ActualWidth <= 12) return;
+            double value = track.ValueFromPoint(ProgressSlider.TranslatePoint(position, track));
+            if (double.IsNaN(value)) return;
+            int index = (int)Math.Round(Math.Max(0, Math.Min(timeline.FrameCount - 1, value)));
+            preview.Content = $"第 {index + 1}/{timeline.FrameCount} 帧 · {timeline.GetFrameStartMs(index) / 1000d:0.0}s";
+        }
+
+        private void UpdateTrack()
+        {
+            if (TrackElement is not Track track) return;
+            bool hot = dragging || ProgressSlider.IsMouseOver;
+            ScaleTransform Scale(UIElement part)
+            {
+                if (part.RenderTransform is ScaleTransform existing && !existing.IsFrozen) return existing;
+                part.RenderTransformOrigin = new Point(.5, .5);
+                var transform = new ScaleTransform();
+                part.RenderTransform = transform;
+                return transform;
+            }
+
+            double height = hot ? 5d / 3 : 1;
+            Motion.AnimateDouble(Scale(track.DecreaseRepeatButton), ScaleTransform.ScaleYProperty, height, Motion.Micro);
+            Motion.AnimateDouble(Scale(track.IncreaseRepeatButton), ScaleTransform.ScaleYProperty, height, Motion.Micro);
+            var thumb = track.Thumb;
+            Motion.AnimateDouble(Scale(thumb), ScaleTransform.ScaleXProperty, hot ? 1.25 : 1, Motion.Micro);
+            Motion.AnimateDouble(Scale(thumb), ScaleTransform.ScaleYProperty, hot ? 1.25 : 1, Motion.Micro);
+            if (thumb.Effect.IsFrozen) thumb.Effect = thumb.Effect.Clone();
+            Motion.AnimateDouble(thumb.Effect, DropShadowEffect.OpacityProperty, hot ? .8 : 0, Motion.Micro);
+        }
+
+        internal void FlashSpeed()
+        {
+            Motion.FadeTo(SpeedFlash, 1, 0);
+            Motion.FadeTo(SpeedFlash, 0, 210);
         }
 
         private void OpenSpeedMenu(object sender, RoutedEventArgs e)
@@ -58,19 +122,41 @@ namespace TinyViewer
 
         internal void ShowPlayback(bool playing, string hint)
         {
-            PlaybackIcon.Data = playing ? PauseIcon : PlayIcon;
+            Geometry next = playing ? PauseIcon : PlayIcon;
+            if (PlaybackIcon.Data != next && Motion.IsEnabled)
+            {
+                var pop = new DoubleAnimation(.78, 1, TimeSpan.FromMilliseconds(100))
+                {
+                    EasingFunction = new BackEase { Amplitude = 1.5, EasingMode = EasingMode.EaseOut },
+                    FillBehavior = FillBehavior.Stop
+                };
+                IconScale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+                IconScale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+            }
+            PlaybackIcon.Data = next;
             PlayPauseButton.ToolTip = hint;
         }
 
         internal void Resize(double width)
         {
             compact = width < 520;
-            Capsule.Width = Math.Max(320, Math.Min(620, width - 32));
+            bool stacked = width < 360;
+            double inset = stacked ? 1 : 9;
+            Margin = new Thickness(inset, 0, inset, stacked ? 1 : 11);
+            Capsule.Width = Math.Max(162, Math.Min(606, width - 2 * (inset + 7)));
+            Capsule.Height = stacked ? 70 : 44;
+            Capsule.Padding = stacked ? new Thickness(8, 0, 8, 0) : new Thickness(10, 0, 12, 0);
+            Grid.SetRow(TimelinePanel, stacked ? 1 : 0);
+            Grid.SetColumn(TimelinePanel, stacked ? 0 : 3);
+            Grid.SetColumnSpan(TimelinePanel, stacked ? 5 : 1);
             ProgressSlider.MinWidth = compact ? 48 : 96;
+            ProgressSlider.Margin = stacked ? new Thickness(3, 0, 8, 0) : new Thickness(10, 0, 10, 0);
+            ReadoutText.Margin = new Thickness(0, 0, stacked ? 3 : 10, 0);
         }
 
         internal void ShowFrame(AnimatedImage animation, int index, bool completed)
         {
+            timeline = animation;
             updating = true;
             try
             {

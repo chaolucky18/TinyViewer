@@ -27,6 +27,7 @@ namespace TinyViewer.Plugin.CanvasTools
         private CanvasToolAction eyedropperAction;
         private ColorPickerOverlay overlay;
         private bool overlayAttached;
+        private int sampledX, sampledY;
         private bool isEyedropperActive;
         private bool disposed;
 
@@ -128,16 +129,24 @@ namespace TinyViewer.Plugin.CanvasTools
                 return;
             }
 
-            if (viewport.TryMapViewportPointToPixel(viewportPoint, out int pixelX, out int pixelY) &&
-                viewport.TrySamplePixelColor(pixelX, pixelY, out Color color))
+            if (!UpdateOverlay(viewportPoint)) DetachOverlay();
+        }
+
+        private bool UpdateOverlay(Point point)
+        {
+            if (!viewport.TryMapViewportPointToPixel(point, out int x, out int y)) return false;
+            if (overlayAttached && sampledX == x && sampledY == y)
             {
-                EnsureOverlayAttached();
-                overlay.UpdateSample(pixelX, pixelY, color, viewportPoint);
+                overlay.MoveTo(point);
+                return true;
             }
-            else
-            {
-                DetachOverlay();
-            }
+            if (!viewport.TrySamplePixelColor(x, y, out Color center)) return false;
+            EnsureOverlayAttached();
+            sampledX = x;
+            sampledY = y;
+            overlay.UpdateSample(x, y, center, point);
+            overlay.UpdateGrid(viewport, x, y, center);
+            return true;
         }
 
         public bool OnViewportMouseLeftDown(Point viewportPoint)
@@ -147,16 +156,12 @@ namespace TinyViewer.Plugin.CanvasTools
                 return false;
             }
 
-            if (viewport.TryMapViewportPointToPixel(viewportPoint, out int pixelX, out int pixelY) &&
-                viewport.TrySamplePixelColor(pixelX, pixelY, out Color color))
+            if (UpdateOverlay(viewportPoint))
             {
-                EnsureOverlayAttached();
-                overlay.UpdateSample(pixelX, pixelY, color, viewportPoint);
-
-                string hex = FormatHexColor(color);
+                string hex = overlay.CurrentHex;
                 if (TryCopyToClipboard(hex))
                 {
-                    host?.ShowNotice("已复制 " + hex);
+                    overlay.ShowCopied();
                 }
                 else
                 {
@@ -296,6 +301,7 @@ namespace TinyViewer.Plugin.CanvasTools
             }
             if (!overlayAttached && viewport != null)
             {
+                overlay.OrientGrid(viewport.CurrentSnapshot?.Orientation ?? 1, viewport.ViewTransform);
                 viewport.SetOverlayElement(EyedropperOverlayKey, overlay);
                 overlayAttached = true;
             }
@@ -305,6 +311,7 @@ namespace TinyViewer.Plugin.CanvasTools
         {
             if (overlayAttached && viewport != null)
             {
+                overlay.ResetFeedback();
                 viewport.RemoveOverlayElement(EyedropperOverlayKey);
                 overlayAttached = false;
             }

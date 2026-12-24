@@ -33,6 +33,9 @@ namespace TinyViewer
         internal bool Maximized { get; set; }
 
         internal ShortcutBinding[] Shortcuts { get; private set; } = ShortcutCatalog.CreateDefaults();
+        internal bool EnableAnimations { get; set; } = true;
+        internal bool EnableImageTransition { get; set; } = true;
+        internal CheckerboardTheme CheckerboardTheme { get; set; } = CheckerboardTheme.Dark;
         internal Dictionary<string, bool> PluginStates { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
 
         internal static string AppDirectoryOverride
@@ -257,6 +260,14 @@ namespace TinyViewer
                 string text = File.ReadAllText(access, Encoding.UTF8);
                 if (JsonUtil.Parse(text) is not Dictionary<string, object> root) return result;
 
+                if (root.TryGetValue("EnableAnimations", out object motion) && motion is bool enabledMotion)
+                    result.EnableAnimations = enabledMotion;
+                if (root.TryGetValue("EnableImageTransition", out object transition) && transition is bool enabledTransition)
+                    result.EnableImageTransition = enabledTransition;
+                if (root.TryGetValue("CheckerboardTheme", out object theme) &&
+                    string.Equals(theme as string, nameof(CheckerboardTheme.Light), StringComparison.OrdinalIgnoreCase))
+                    result.CheckerboardTheme = CheckerboardTheme.Light;
+
                 if (root.TryGetValue("Window", out object winObj) && winObj is Dictionary<string, object> win)
                 {
                     if (TryInt(win, "NormalLeft", out int l) &&
@@ -294,6 +305,8 @@ namespace TinyViewer
                 if (root.TryGetValue("Shortcuts", out object scObj) && scObj is Dictionary<string, object> sc)
                 {
                     var loaded = ShortcutCatalog.CreateDefaults();
+                    // Legacy partial maps may already assign Ctrl+O to another action.
+                    loaded[(int)ShortcutAction.Open] = ShortcutBinding.None;
                     var used = new HashSet<ShortcutBinding>();
                     for (int i = 0; i < ShortcutCatalog.Count; i++)
                     {
@@ -457,6 +470,9 @@ namespace TinyViewer
             var sb = new StringBuilder(768);
             sb.Append("{\n");
             sb.Append("  \"SchemaVersion\": ").Append(CurrentSchemaVersion).Append(",\n");
+            sb.Append("  \"EnableAnimations\": ").Append(data.EnableAnimations ? "true" : "false").Append(",\n");
+            sb.Append("  \"EnableImageTransition\": ").Append(data.EnableImageTransition ? "true" : "false").Append(",\n");
+            sb.Append("  \"CheckerboardTheme\": \"").Append(data.CheckerboardTheme).Append("\",\n");
             if (data.HasWindowPlacement)
             {
                 sb.Append("  \"Window\": {\n");

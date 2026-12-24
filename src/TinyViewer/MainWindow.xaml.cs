@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
+using Button = System.Windows.Controls.Button;
 using System.Windows.Interop;
 using Microsoft.Win32;
 
@@ -15,9 +18,6 @@ namespace TinyViewer
 {
     public partial class MainWindow : Window
     {
-        private const int UseImmersiveDarkMode = 20;
-        private const int UseImmersiveDarkModeLegacy = 19;
-        private const int CaptionColor = 35;
         private const string UpgradeWarning = "无法读取原始尺寸，当前显示预览图";
         private List<string> paths = [];
         private readonly Dictionary<string, ImagePreview> previews = new(StringComparer.OrdinalIgnoreCase);
@@ -51,24 +51,47 @@ namespace TinyViewer
         public MainWindow()
         {
             InitializeComponent();
+            ApplyDisplayPreferences(AppSettings.Current);
             WindowStartupLocation = WindowStartupLocation.Manual;
             ApplyShortcutHints();
             InitializePluginHost();
             Canvas.ViewChanged += OnViewChanged;
+            Canvas.UserZoomChanged += ShowZoomHud;
             InitializeAnimation();
-            SizeChanged += (_, _) =>
+            zoomHudTimer.Tick += (_, _) => HideZoomHud();
+            FitButton.SizeChanged += (_, _) => UpdateZoomPill(false);
+            ActualButton.SizeChanged += (_, _) => UpdateZoomPill(false);
+            Viewport.PreviewMouseMove += (_, _) => WakeArrows();
+            Viewport.MouseLeave += (_, _) => HideArrows();
+            Canvas.GotMouseCapture += (_, _) => HideArrows();
+            Canvas.LostMouseCapture += (_, _) => WakeArrows();
+            arrowTimer.Tick += (_, _) =>
             {
-                DetailsPanel.MaxWidth = Math.Floor(ActualWidth * 0.52);
-                bool wide = ActualWidth >= 800;
+                arrowTimer.Stop();
+                if (!PrevArrow.IsMouseOver && !NextArrow.IsMouseOver) HideArrows();
+            };
+            ToolbarGrid.SizeChanged += (_, _) =>
+            {
+                double width = ToolbarGrid.ActualWidth;
+                DetailsPanel.MaxWidth = Math.Floor(width * 0.52);
+                DetailsContent.Width = Math.Max(0, DetailsWidth - 1);
+                if (detailsOpen) Motion.AnimateDouble(DetailsPanel, WidthProperty, DetailsWidth, 0);
+                bool narrow = width < 460;
+                BrowseGroup.Margin = new Thickness(narrow ? 4 : 10, 0, 0, 0);
+                ActionGroup.Margin = new Thickness(0, 0, narrow ? 4 : 10, 0);
+                BrowseSeparator.Visibility = DeleteSeparator.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+                bool wide = width >= 800;
                 OpenButton.Content = wide ? "打开图片" : null;
                 InfoButton.Content = wide ? "详细信息" : null;
                 SettingsButton.Content = wide ? "设置" : null;
                 DeleteButton.Content = wide ? "删除" : null;
-                FitButton.Content = ActualWidth >= 580 ? "适应窗口" : null;
+                FitButton.Content = width >= 580 ? "适应窗口" : null;
                 UpdatePluginToolbarLayout();
             };
+            AnimationBar.IsVisibleChanged += (_, _) => UpdateNoticeMargin();
+            AnimationBar.IsHitTestVisibleChanged += (_, _) => UpdateNoticeMargin();
             Viewport.SizeChanged += (_, _) =>
-                EmptyOpen.Content = Viewport.ActualWidth < 280 ? "打开图片" : "拖入图片，或点击这里打开";
+                EmptyOpen.Content = Viewport.ActualWidth < 280 ? "打开图片" : "拖入图片，或点击打开";
         }
 
         protected override void OnSourceInitialized(EventArgs e)
@@ -77,13 +100,7 @@ namespace TinyViewer
 
             IntPtr handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle).AddHook(ReceiveMessage);
-            int enabled = 1;
-            if (DwmSetWindowAttribute(handle, UseImmersiveDarkMode, ref enabled, sizeof(int)) < 0)
-            {
-                DwmSetWindowAttribute(handle, UseImmersiveDarkModeLegacy, ref enabled, sizeof(int));
-            }
-            int caption = 0x26201D;
-            DwmSetWindowAttribute(handle, CaptionColor, ref caption, sizeof(int));
+            WindowChromeHelper.ApplyTitleBar(handle);
             WindowSettings.Restore(this, handle);
         }
 
@@ -160,16 +177,59 @@ namespace TinyViewer
                 (ImageFiles.Supported(path) || TinyViewer.Plugins.PluginManager.IsKnownHeavyExtension(path)) &&
                 File.Exists(ImageFiles.Access(path)));
 
+        private void EmptyHover(object sender, MouseEventArgs e)
+        {
+            bool over = EmptyOpen.IsMouseOver;
+            Motion.AnimateTranslate((TranslateTransform)EmptyOpen.RenderTransform, over ? -2 : 0);
+            if (EmptyOpen.Template.FindName("Highlight", EmptyOpen) is UIElement highlight)
+                Motion.FadeTo(highlight, over ? 1 : 0);
+        }
+
+        private int dragVersion;
+        private bool dropActive;
+
+        private void OnDragLeave(object sender, DragEventArgs e)
+        {
+            int version = dragVersion;
+            // Child transitions raise Leave followed by Enter in the same OLE callback.
+            if (!new Rect(RenderSize).Contains(e.GetPosition(this))) HideDropOverlay();
+            else Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (version == dragVersion) HideDropOverlay();
+            }));
+        }
+
+        private void HideDropOverlay()
+        {
+            if (!dropActive) return;
+            dropActive = false;
+            Motion.FadeTo(DropOverlay, 0, Motion.Micro, () =>
+            {
+                if (!dropActive) DropOverlay.Visibility = Visibility.Collapsed;
+            });
+        }
+
         private void OnDragOver(object sender, DragEventArgs e)
         {
             e.Effects = (e.Data.GetData(DataFormats.FileDrop) as string[])?.Any(path =>
                 ImageFiles.Supported(path) || TinyViewer.Plugins.PluginManager.IsKnownHeavyExtension(path)) == true
                 ? DragDropEffects.Copy : DragDropEffects.None;
+            dragVersion++;
+            bool valid = e.Effects == DragDropEffects.Copy;
+            DropFrame.Stroke = (Brush)FindResource(valid ? "AccentBrush" : "DangerBrush");
+            DropLabel.Text = valid ? "松开以打开图片" : "不支持的文件格式";
+            if (!dropActive)
+            {
+                dropActive = true;
+                DropOverlay.Visibility = Visibility.Visible;
+                Motion.FadeTo(DropOverlay, 1);
+            }
             e.Handled = true;
         }
 
         private void OnDrop(object sender, DragEventArgs e)
         {
+            HideDropOverlay();
             string path = GetDropPath(e.Data);
             if (path != null)
             {
@@ -178,10 +238,122 @@ namespace TinyViewer
             e.Handled = true;
         }
 
+        private Button pillTarget;
+
+        private void UpdateZoomPill(bool animate)
+        {
+            Button target = currentImage == null ? null : Canvas.IsFit ? FitButton : Canvas.Zoom == 1 ? ActualButton : null;
+            if (animate && target == pillTarget) return;
+            pillTarget = target;
+            if (target == null)
+            {
+                Motion.FadeTo(ZoomHighlightPill, 0);
+                return;
+            }
+            if (target.ActualWidth <= 0) return;
+            int ms = animate && ZoomHighlightPill.Opacity > 0 ? Motion.Standard : 0;
+            Motion.AnimateDouble(PillOffset, TranslateTransform.XProperty, target.TranslatePoint(new Point(), ZoomTrack).X, ms);
+            Motion.AnimateDouble(ZoomHighlightPill, WidthProperty, target.ActualWidth, ms);
+            Motion.FadeTo(ZoomHighlightPill, 1);
+        }
+
+        private readonly DispatcherTimer zoomHudTimer = new() { Interval = TimeSpan.FromMilliseconds(650) };
+        private int zoomHudVersion;
+
+        private void ShowZoomHud()
+        {
+            if (closing || currentImage == null) return;
+            ZoomHudText.Text = $"{Canvas.Zoom:P0}";
+            zoomHudVersion++;
+            zoomHudTimer.Stop();
+            Motion.SlideFadeIn(ZoomHud, 4, Motion.Micro);
+            zoomHudTimer.Start();
+        }
+
+        private void HideZoomHud()
+        {
+            zoomHudTimer.Stop();
+            int version = ++zoomHudVersion;
+            if (ZoomHud.Visibility == Visibility.Visible)
+            {
+                Motion.SlideFadeOut(ZoomHud, () =>
+                {
+                    if (version == zoomHudVersion) ZoomHud.Visibility = Visibility.Collapsed;
+                }, 4, 160);
+            }
+        }
+
+        private readonly DispatcherTimer arrowTimer = new() { Interval = TimeSpan.FromSeconds(1.8) };
+        private bool arrowsVisible;
+
+        private void WakeArrows()
+        {
+            if (closing || !Viewport.IsMouseOver || Canvas.ActiveFrame == null || paths.Count < 2 ||
+                Canvas.IsMouseCaptured || Canvas.HasActivePointerTool)
+            {
+                HideArrows();
+                return;
+            }
+            arrowTimer.Stop();
+            arrowTimer.Start();
+            if (arrowsVisible) return;
+            arrowsVisible = true;
+            AnimateArrow(PrevArrow, -10);
+            AnimateArrow(NextArrow, 10);
+        }
+
+        private void HideArrows()
+        {
+            arrowTimer.Stop();
+            if (!arrowsVisible) return;
+            arrowsVisible = false;
+            AnimateArrow(PrevArrow, -10);
+            AnimateArrow(NextArrow, 10);
+        }
+
+        private void AnimateArrow(Button arrow, double offset)
+        {
+            arrow.Visibility = Visibility.Visible;
+            arrow.IsHitTestVisible = arrowsVisible;
+            Motion.AnimateDouble((TranslateTransform)arrow.RenderTransform, TranslateTransform.XProperty,
+                arrowsVisible ? 0 : offset, 160);
+            Motion.FadeTo(arrow, arrowsVisible ? 1 : 0, 160, () =>
+            {
+                if (!arrowsVisible) arrow.Visibility = Visibility.Collapsed;
+            });
+        }
+
+        private void ArrowHover(object sender, MouseEventArgs e)
+        {
+            var arrow = (Button)sender;
+            if (!arrow.IsMouseOver && arrowsVisible) arrowTimer.Start();
+            if (arrow.Template.FindName("Glyph", arrow) is not UIElement glyph) return;
+            if (glyph.RenderTransform is not TranslateTransform move)
+            {
+                move = new TranslateTransform();
+                glyph.RenderTransform = move;
+            }
+            Motion.AnimateDouble(move, TranslateTransform.XProperty,
+                arrow.IsMouseOver ? (arrow == PrevArrow ? -2 : 2) : 0, Motion.Micro);
+        }
+
+        private bool detailsOpen;
+        private int detailsVersion;
+        private double DetailsWidth => Math.Min(296, DetailsPanel.MaxWidth);
+
         private void ToggleDetails(object sender, RoutedEventArgs e)
         {
-            bool show = DetailsPanel.Visibility != Visibility.Visible;
-            DetailsPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            bool show = !detailsOpen;
+            detailsOpen = show;
+            int version = ++detailsVersion;
+            if (show) DetailsPanel.Visibility = Visibility.Visible;
+            DetailsPanel.IsHitTestVisible = show;
+            Motion.AnimateDouble(DetailsPanel, WidthProperty, show ? DetailsWidth : 0, Motion.Panel, () =>
+            {
+                if (!detailsOpen && version == detailsVersion) DetailsPanel.Visibility = Visibility.Collapsed;
+            });
+            Motion.AnimateDouble(DetailsOffset, TranslateTransform.XProperty, show ? 0 : 14, Motion.Panel);
+            Motion.FadeTo(DetailsContent, show ? 1 : 0, Motion.Panel);
             InfoButton.Tag = show ? "Selected" : null;
             InfoMenu.Header = show ? "关闭详细信息面板" : "打开详细信息面板";
             ResetDetails();
@@ -189,10 +361,28 @@ namespace TinyViewer
             OnDetailsPanelVisibilityChanged(show);
         }
 
+        private void CopyDetail(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: string value } button || string.IsNullOrWhiteSpace(value) || value == "无") return;
+            string message;
+            try
+            {
+                Clipboard.SetText(value);
+                message = System.Windows.Automation.AutomationProperties.GetName(button);
+                message = message.StartsWith("复制", StringComparison.Ordinal) ? "已" + message : "已复制字段值";
+            }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+                message = "无法复制，剪贴板正忙";
+            }
+            ShowNotice(message);
+            _ = DismissNoticeAfter(message, 1800);
+        }
+
         private void ResetDetails()
         {
             Cancel(ref detailsRequest);
-            if (DetailsPanel.Visibility != Visibility.Visible) return;
+            if (!detailsOpen) return;
             PathValue.Text = string.IsNullOrEmpty(currentPath) ? "无" : ImageFiles.Display(currentPath);
             ShowDetails(new ImageDetails());
             DetailsScroll.ScrollToTop();
@@ -206,14 +396,14 @@ namespace TinyViewer
 
         private async Task ReadDetails()
         {
-            if (currentImage == null || DetailsPanel.Visibility != Visibility.Visible || closing) return;
+            if (currentImage == null || !detailsOpen || closing) return;
             string path = currentPath;
             detailsRequest = new CancellationTokenSource();
             var token = detailsRequest.Token;
             try
             {
                 var details = await detailsLane.Run(() => ImageDetails.Read(path, token), token);
-                if (!token.IsCancellationRequested && currentPath == path && DetailsPanel.Visibility == Visibility.Visible)
+                if (!token.IsCancellationRequested && currentPath == path && detailsOpen)
                 {
                     MergeExtraCameraMetadata(details);
                     ShowDetails(details);
@@ -223,7 +413,7 @@ namespace TinyViewer
             catch (Exception error)
             {
                 Trace.TraceInformation("Metadata unavailable: {0}.", error.GetType().Name);
-                if (!token.IsCancellationRequested && currentPath == path && DetailsPanel.Visibility == Visibility.Visible &&
+                if (!token.IsCancellationRequested && currentPath == path && detailsOpen &&
                     currentImage?.ExtraCameraMetadata != null)
                 {
                     var fallback = new ImageDetails();
@@ -348,7 +538,7 @@ namespace TinyViewer
             SettingsButton.ToolTip = Hint("设置", ShortcutAction.OpenSettings);
             DeleteButton.ToolTip = Hint("删除当前图片", ShortcutAction.Delete);
 
-            OpenMenu.InputGestureText = settings.GetShortcut(ShortcutAction.Open).Format();
+            EmptyOpen.Tag = OpenMenu.InputGestureText = settings.GetShortcut(ShortcutAction.Open).Format();
             PreviousButtonMenu.InputGestureText = settings.GetShortcut(ShortcutAction.Previous).Format();
             NextButtonMenu.InputGestureText = settings.GetShortcut(ShortcutAction.Next).Format();
             ZoomMenu.InputGestureText = settings.GetShortcut(ShortcutAction.ToggleZoom).Format();
@@ -360,10 +550,11 @@ namespace TinyViewer
 
         private async Task DismissNoticeAfter(string message, int delayMs)
         {
+            int version = noticeVersion;
             await Task.Delay(delayMs);
-            if (!closing && Notice.Text == message)
+            if (!closing && version == noticeVersion && Notice.Text == message)
             {
-                HideNotice();
+                RemoveTemporaryNotice();
             }
         }
 
@@ -465,6 +656,8 @@ namespace TinyViewer
             {
                 return;
             }
+            int startIndex = index;
+            int startCount = paths.Count;
             int direction = Math.Sign(steps);
             int remaining = Math.Abs(steps);
             bool leavingCurrent = true;
@@ -503,11 +696,20 @@ namespace TinyViewer
                 UpdateCount();
                 return;
             }
-            Display(paths[index], direction);
+            string wrapNotice = null;
+            if (startCount >= 3 && paths.Count >= 3 && Math.Abs(steps) == 1)
+            {
+                if (direction > 0 && index < startIndex) wrapNotice = "已循环至第一张";
+                else if (direction < 0 && index > startIndex) wrapNotice = "已循环至最后一张";
+            }
+            Display(paths[index], direction, wrapNotice);
         }
 
         private void UpdateCount()
         {
+            // During navigation the previous frame remains visible until its replacement
+            // arrives. Keep the hovered arrow available for repeated clicks.
+            if (currentPath == null || paths.Count < 2 || Canvas.ActiveFrame == null) HideArrows();
             DeleteButton.IsEnabled = DeleteMenu.IsEnabled = currentPath != null;
             if (paths.Count == 0)
             {
@@ -545,11 +747,13 @@ namespace TinyViewer
             previews.Clear();
         }
 
-        private void Display(string path, int direction = 0) => displayTask = DisplayAsync(path, direction);
+        private void Display(string path, int direction = 0, string wrapNotice = null) =>
+            displayTask = DisplayAsync(path, direction, wrapNotice);
 
-        private async Task DisplayAsync(string path, int direction)
+        private async Task DisplayAsync(string path, int direction, string wrapNotice)
         {
             StopAnimation();
+            HideZoomHud();
             Cancel(ref imageRequest);
             // Keep just the old rendered surface visible. No upgrade or tick may target it.
             currentImage?.Dispose();
@@ -574,6 +778,7 @@ namespace TinyViewer
             if (path == null)
             {
                 Canvas.SetImage(null, true);
+                HideArrows();
                 NotifyPluginsImageChanged(reset: true);
                 ScheduleIdlePluginInit();
                 return;
@@ -619,7 +824,7 @@ namespace TinyViewer
                     }
                 }
                 token.ThrowIfCancellationRequested();
-                ApplyLoadedImage(result);
+                ApplyLoadedImage(result, reset: true, transitionDirection: direction, wrapNotice: wrapNotice);
             }
             catch (Exception exception)
             {
@@ -649,7 +854,7 @@ namespace TinyViewer
             ScheduleIdlePluginInit();
         }
 
-        private void ApplyLoadedImage(ImagePreview result, bool reset = true)
+        private void ApplyLoadedImage(ImagePreview result, bool reset = true, int transitionDirection = 0, string wrapNotice = null)
         {
             currentImage = result.Image;
             string size = result.Bytes >= 1048576 ? $"{result.Bytes / 1048576d:F2} MB" : $"{result.Bytes / 1024d:F2} KB";
@@ -657,12 +862,18 @@ namespace TinyViewer
                 $"{currentImage.Format}    修改于 {result.Modified:yyyy-MM-dd HH:mm:ss}";
             HideNotice();
             ZoomControls.IsEnabled = ZoomMenu.IsEnabled = true;
+            if (transitionDirection != 0) Canvas.RequestNavigationCrossfade(transitionDirection);
             Canvas.SetImage(currentImage, reset);
             if (currentImage.Animation != null)
             {
                 StartAnimation(currentImage.Animation);
             }
             NotifyPluginsImageChanged(reset);
+            if (!string.IsNullOrEmpty(wrapNotice))
+            {
+                ShowNotice(wrapNotice);
+                _ = DismissNoticeAfter(wrapNotice, 1200);
+            }
         }
 
         private void HandleLoadError(string path, Exception exception)
@@ -672,12 +883,13 @@ namespace TinyViewer
             currentImage = null;
             ZoomControls.IsEnabled = ZoomMenu.IsEnabled = false;
             Canvas.SetImage(null, true);
+            HideArrows();
             previous?.Dispose();
             NotifyPluginsImageChanged(reset: true);
             Trace.TraceWarning("Image load failed ({0}): {1}.", path, exception.GetType().Name);
             DetailStatus.Text = "无";
             bool isWebp = path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase);
-            ShowNotice(exception switch
+            ShowError(exception switch
             {
                 FileNotFoundException or DirectoryNotFoundException => "无法打开：文件已不存在",
                 UnauthorizedAccessException => "无法打开：没有读取权限",
@@ -760,28 +972,75 @@ namespace TinyViewer
         private async Task ShowLoading(CancellationToken cancellation)
         {
             await Task.Delay(150);
-            if (!cancellation.IsCancellationRequested && !displayFinished && NoticeHost.Visibility == Visibility.Collapsed)
+            if (!cancellation.IsCancellationRequested && !displayFinished)
             {
-                ShowNotice("加载中");
+                loadingPending = true;
+                if (!noticeActive) PresentNotice("加载中…", loading: true);
             }
         }
 
-        private void ShowNotice(string message)
+        private void RemoveTemporaryNotice()
         {
-            Notice.Text = message;
-            NoticeHost.Visibility = Visibility.Visible;
+            if (blockingMessage != null) ShowError(blockingMessage);
+            else if (loadingPending && !displayFinished)
+            {
+                PresentNotice("加载中…", loading: true);
+            }
+            else HideNotice();
         }
+
+        private int noticeVersion;
+        private bool noticeActive, toast, loadingPending;
+        private string blockingMessage;
+
+        private void ShowNotice(string message) => PresentNotice(message);
+        private void ShowError(string message) => PresentNotice(blockingMessage = message, error: true);
+
+        private void PresentNotice(string message, bool loading = false, bool error = false)
+        {
+            noticeVersion++;
+            noticeActive = true;
+            toast = !loading && !error;
+            Notice.Text = message;
+            NoticeDot.Visibility = toast ? Visibility.Visible : Visibility.Collapsed;
+            NoticeDot.Fill = (Brush)FindResource(message.Contains("失败") || message.Contains("无法") || message.Contains("异常")
+                ? "DangerBrush" : message.StartsWith("已", StringComparison.Ordinal) ? "SuccessBrush" : "AccentBrush");
+            ErrorHeading.Visibility = ErrorIcon.Visibility = error ? Visibility.Visible : Visibility.Collapsed;
+            Spinner.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+            Spin.BeginAnimation(RotateTransform.AngleProperty, loading && Motion.IsEnabled
+                ? new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(850)) { RepeatBehavior = RepeatBehavior.Forever }
+                : null);
+            NoticeHost.CornerRadius = new CornerRadius(error ? 12 : 22);
+            NoticeHost.VerticalAlignment = toast ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+            UpdateNoticeMargin();
+            Motion.SlideFadeIn(NoticeHost, toast ? 8 : 0);
+        }
+
+        private void UpdateNoticeMargin() => NoticeHost.Margin = toast
+            ? new Thickness(16, 8, 16, AnimationBar.Visibility == Visibility.Visible && AnimationBar.IsHitTestVisible ? 92 : 30)
+            : new Thickness(16);
 
         private void HideNotice()
         {
-            NoticeHost.Visibility = Visibility.Collapsed;
+            loadingPending = false;
+            blockingMessage = null;
+            noticeActive = false;
+            int version = ++noticeVersion;
+            Spin.BeginAnimation(RotateTransform.AngleProperty, null);
+            if (toast && NoticeHost.Visibility == Visibility.Visible)
+                Motion.SlideFadeOut(NoticeHost, () =>
+                {
+                    if (version == noticeVersion) NoticeHost.Visibility = Visibility.Collapsed;
+                });
+            else NoticeHost.Visibility = Visibility.Collapsed;
         }
 
         private async void OnViewChanged()
         {
             ZoomStatus.Text = currentImage == null ? "" : $"{Canvas.Zoom:P0}";
-            FitButton.Tag = currentImage != null && Canvas.IsFit ? "Selected" : null;
-            ActualButton.Tag = !Canvas.IsFit && Canvas.Zoom == 1 ? "Selected" : null;
+            FitButton.Tag = currentImage != null && Canvas.IsFit ? "ZoomSelected" : null;
+            ActualButton.Tag = currentImage != null && !Canvas.IsFit && Canvas.Zoom == 1 ? "ZoomSelected" : null;
+            UpdateZoomPill(true);
             ZoomMenu.Header = Canvas.IsFit ? "100% 原始尺寸" : "适应窗口";
             if (displayFinished && previewSize != Canvas.PreviewSize && !closing)
             {
@@ -875,6 +1134,8 @@ namespace TinyViewer
             if (!e.Cancel)
             {
                 closing = true;
+                arrowTimer.Stop();
+                zoomHudTimer.Stop();
                 Cancel(ref detailsRequest);
                 WindowSettings.Save(this, new WindowInteropHelper(this).Handle);
             }
@@ -893,8 +1154,17 @@ namespace TinyViewer
             base.OnClosed(e);
         }
 
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(
-            IntPtr window, int attribute, ref int value, int valueSize);
+        private bool? ShowModal(Window dialog)
+        {
+            try
+            {
+                Motion.FadeTo(ModalBackdrop, .35);
+                return dialog.ShowDialog();
+            }
+            finally
+            {
+                Motion.FadeTo(ModalBackdrop, 0);
+            }
+        }
     }
 }

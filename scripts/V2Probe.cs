@@ -191,18 +191,40 @@ partial class Probe
         win.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{
             var dialog=Application.Current.Windows.OfType<Window>().Single(w=>w.Owner==win);
             try {
-                Click(((Button[])Field(dialog,"keyButtons"))[7]);
+                ((RadioButton)Field(dialog,"NavShortcutsRadio")).IsChecked=true;
+                var buttons=(Button[])Field(dialog,"keyButtons");
+                Click(buttons[7]);
                 var esc=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(dialog),Environment.TickCount,Key.Escape)
                     { RoutedEvent=Keyboard.PreviewKeyDownEvent };
                 dialog.RaiseEvent(esc);
                 Assert(esc.Handled && (int)Field(dialog,"recordingIndex")==-1 && dialog.IsVisible && !KeyDown(Key.F8),"recording priority");
                 if(clear) {
+                    Click(buttons[0]);
+                    dialog.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(dialog),Environment.TickCount,Key.F8)
+                        { RoutedEvent=Keyboard.PreviewKeyDownEvent });
+                    var banner=(FrameworkElement)Field(dialog,"ConflictBanner");
+                    var scroll=(ScrollViewer)Field(dialog,"ContentScrollViewer");
+                    Assert(banner.IsVisible && !scroll.IsAncestorOf(banner) && !((Button)Field(dialog,"SaveButton")).IsEnabled,
+                        "conflict stays outside scroll area");
                     Click((Button)Field(dialog,"ClearAllButton"));
+                    Assert(!banner.IsVisible && ((Button[])Field(dialog,"clearButtons")).All(b=>!b.IsVisible),"clear empty keys");
+                    var current=(TextBlock)Field(dialog,"AboutConfigPathText");
+                    string previous=current.Text;
                     ((RadioButton)Field(dialog,"AppDirectoryRadio")).IsChecked=true;
+                    Check(current.Text==previous && current.Text!=((TextBox)Field(dialog,"ConfigPathText")).Text,
+                        "C pinned conflict and active vs pending config path");
                 } else {
                     var boxes=(IDictionary)Field(dialog,"pluginCheckBoxes");
                     Assert(boxes.Count==6,"plugin rows "+boxes.Count);
-                    ((CheckBox)boxes["tinyviewer.system-commands"]).IsChecked=true;
+                    ((RadioButton)Field(dialog,"NavPluginsRadio")).IsChecked=true;
+                    dialog.UpdateLayout();
+                    var scroll=(ScrollViewer)Field(dialog,"ContentScrollViewer");
+                    double extent=scroll.ExtentHeight;
+                    var box=(CheckBox)boxes["tinyviewer.system-commands"];
+                    box.IsChecked=true;
+                    dialog.UpdateLayout();
+                    Check(scroll.ExtentHeight==extent && ((TextBlock)Field(dialog,"FooterHintText")).Text.Contains("1"),
+                        "E plugin edit does not resize list");
                 }
                 Click((Button)Field(dialog,"SaveButton"));
                 Assert(!dialog.IsVisible,"settings save");
@@ -337,6 +359,16 @@ partial class Probe
                 Assert(button.IsVisible && hit!=null && (hit==button || button.IsAncestorOf(hit)),"hit "+control+" "+width);
             }
             Assert(((FrameworkElement)Win("CanvasToolOverflowButton")).IsVisible==(width<920),"fold "+width);
+            if(width==420) {
+                ButtonClick("InfoButton");
+                Spin(120);
+                var play=(Button)Field(Bar,"PlayPauseButton");
+                var rect=play.TransformToAncestor(win).TransformBounds(new Rect(play.RenderSize));
+                var slider=(Slider)Field(Bar,"ProgressSlider");
+                Check(rect.Width>=28 && slider.ActualWidth>=48 && slider.TranslatePoint(new Point(),Bar).Y>play.TranslatePoint(new Point(),Bar).Y,
+                    "D narrow playback controls with details open");
+                ButtonClick("InfoButton");
+            }
         }
         Pass("D cleared shortcuts toolbar hit tests");
         var popup=(ContextMenu)Win("PictureMenu");
@@ -376,9 +408,10 @@ partial class Probe
         Open("transparent.png");
         Tool("rotate-cw");
         Tool("flip-vertical");
+        Wait(()=>(bool)Prop(canvas,"IsAnimating")==false,"transform settle");
         var rendered=Render();
         var shades=Enumerable.Range(-40,80).Select(x=>Pixel(rendered,x,5)[0]).ToArray();
-        Check(shades.Contains((byte)197) && shades.Contains((byte)233),"E transformed checkerboard");
+        Check(shades.Contains((byte)44) && shades.Contains((byte)55),"E transformed checkerboard");
         string path=Path.GetFullPath(@"中文 & 100% (file) !.png");
         var args=(string)Static(TypeOf("Plugins.CommandLineEscaper"),"BuildCommandArguments",new[]{"{file}"},path);
         using(var child=Process.Start(new ProcessStartInfo("Probe.exe","echo "+args){ UseShellExecute=false })) {

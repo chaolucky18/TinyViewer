@@ -165,6 +165,15 @@ namespace TinyViewer
             Key.Down => "↓",
             Key.Space => "空格",
             Key.Back => "Backspace",
+            Key.PageUp => "PageUp",
+            Key.PageDown => "PageDown",
+            Key.MediaPlayPause => "播放/暂停",
+            Key.MediaNextTrack => "下一曲",
+            Key.MediaPreviousTrack => "上一曲",
+            Key.MediaStop => "停止播放",
+            Key.VolumeMute => "静音",
+            Key.VolumeUp => "提高音量",
+            Key.VolumeDown => "降低音量",
             Key.Delete => "Delete",
             Key.Return => "Enter",
             Key.Escape => "Esc",
@@ -232,7 +241,7 @@ namespace TinyViewer
 
         internal static ShortcutBinding[] CreateDefaults() =>
         [
-            ShortcutBinding.None,
+            new ShortcutBinding(Key.O, ModifierKeys.Control),
             new ShortcutBinding(Key.Left),
             new ShortcutBinding(Key.Right),
             ShortcutBinding.None,

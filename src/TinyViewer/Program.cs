@@ -12,6 +12,8 @@ namespace TinyViewer
     {
         private const int CopyData = 0x004A;
         private const int Tag = 0x54565732;
+        private const uint MbOk = 0x00000000;
+        private const uint MbIconError = 0x00000010;
         private static readonly string Instance = "TinyViewer." + WindowsIdentity.GetCurrent().User.Value;
         internal static string InitialPath { get; private set; }
 
@@ -30,12 +32,47 @@ namespace TinyViewer
                 InitialPath = null;
             }
 
+            if (!TryAcquireSingleInstance(out Mutex mutex))
+            {
+                return;
+            }
+
+            Exception startupError = null;
+            using (mutex)
+            {
+                try
+                {
+                    Run();
+                }
+                catch (Exception exception)
+                {
+                    startupError = exception;
+                }
+                finally
+                {
+                    mutex.ReleaseMutex();
+                }
+            }
+
+            if (startupError != null)
+            {
+                Trace.TraceError("Startup failed: {0}", startupError);
+                Environment.ExitCode = 1;
+                ReportStartupFailure(startupError);
+            }
+        }
+
+        private static bool TryAcquireSingleInstance(out Mutex ownedMutex)
+        {
+            ownedMutex = null;
+            Mutex mutex = null;
             try
             {
-                using var mutex = new Mutex(true, @"Local\" + Instance, out bool ownsMutex);
+                mutex = new Mutex(true, @"Local\" + Instance, out bool ownsMutex);
                 if (!ownsMutex && Forward(InitialPath ?? ""))
                 {
-                    return;
+                    mutex.Dispose();
+                    return false;
                 }
                 if (!ownsMutex)
                 {
@@ -52,21 +89,44 @@ namespace TinyViewer
                 if (!ownsMutex)
                 {
                     Forward(InitialPath ?? "");
-                    return;
+                    mutex.Dispose();
+                    return false;
                 }
-                try
-                {
-                    Run();
-                }
-                finally
-                {
-                    mutex.ReleaseMutex();
-                }
+                ownedMutex = mutex;
+                mutex = null;
+                return true;
             }
             catch (Exception exception) when (exception is UnauthorizedAccessException or IOException
                 or WaitHandleCannotBeOpenedException)
             {
                 Trace.TraceWarning("Instance unavailable: {0}.", exception.GetType().Name);
+                mutex?.Dispose();
+                return false;
+            }
+            catch
+            {
+                mutex?.Dispose();
+                throw;
+            }
+        }
+
+        private static void ReportStartupFailure(Exception exception)
+        {
+            if (!Environment.UserInteractive)
+            {
+                return;
+            }
+            try
+            {
+                string detail = string.IsNullOrWhiteSpace(exception.Message) ? "未知错误" : exception.Message;
+                string text = exception is FileNotFoundException or FileLoadException or BadImageFormatException
+                    ? $"程序启动失败：缺少或无法加载必需组件。\n\n{detail}\n\n请确认程序目录中的 TinyViewer.Plugins.dll 等文件完整后再重试。"
+                    : $"程序启动失败：{detail}";
+                MessageBoxW(IntPtr.Zero, text, "TinyViewer", MbOk | MbIconError);
+            }
+            catch (Exception)
+            {
+                // Best effort error reporting.
             }
         }
 
@@ -169,5 +229,7 @@ namespace TinyViewer
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr SendMessageTimeout(IntPtr window, int message, IntPtr sender,
             ref Payload data, uint flags, uint timeout, out IntPtr result);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
     }
 }

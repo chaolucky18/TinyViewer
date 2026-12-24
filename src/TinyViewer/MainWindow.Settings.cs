@@ -24,7 +24,7 @@ namespace TinyViewer
                     host,
                     AppSettings.Current.PluginStates);
 
-                if (dialog.ShowDialog() == true && dialog.ResultShortcuts != null)
+                if (ShowModal(dialog) == true && dialog.ResultShortcuts != null)
                 {
                     ApplySettingsDialogResult(dialog, previousLocation, host);
                 }
@@ -35,12 +35,28 @@ namespace TinyViewer
             }
         }
 
+        private void ApplyDisplayPreferences(AppSettings settings)
+        {
+            Canvas.CheckerboardTheme = settings.CheckerboardTheme;
+            Canvas.NavigationTransitionEnabled = settings.EnableImageTransition;
+            // Shared resources keep optional plugin assemblies independent of the executable.
+            Application.Current.Resources["TinyViewer.EnableAnimations"] = settings.EnableAnimations;
+            Application.Current.Resources["TinyViewer.MenuAnimation"] = Motion.IsEnabled
+                ? System.Windows.Controls.Primitives.PopupAnimation.Fade
+                : System.Windows.Controls.Primitives.PopupAnimation.None;
+            if (!Motion.IsEnabled) Spin.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, null);
+        }
+
         internal void ApplySettingsDialogResult(
             SettingsDialog dialog,
             SettingsLocation previousLocation,
             IPluginSettingsHost host)
         {
             AppSettings settings = AppSettings.Current;
+            settings.EnableAnimations = dialog.ResultEnableAnimations;
+            settings.EnableImageTransition = dialog.ResultEnableImageTransition;
+            settings.CheckerboardTheme = dialog.ResultCheckerboardTheme;
+            ApplyDisplayPreferences(settings);
             settings.ApplyShortcuts(dialog.ResultShortcuts);
             ApplyShortcutHints();
 

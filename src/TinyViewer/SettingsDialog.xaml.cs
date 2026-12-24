@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
+using System.Windows.Media.Imaging;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -8,6 +10,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using TinyViewer.Plugins;
 
 namespace TinyViewer
@@ -17,15 +20,27 @@ namespace TinyViewer
         private static readonly Brush AccentBrush = new SolidColorBrush(Color.FromRgb(117, 202, 255));
         private static readonly Brush WarningBrush = new SolidColorBrush(Color.FromRgb(255, 171, 163));
         private static readonly Brush NormalBorderBrush = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+        private static readonly Brush NormalKeyBgBrush = new SolidColorBrush(Color.FromRgb(0x17, 0x1A, 0x20));
+        private static readonly Brush ConflictKeyBgBrush = new SolidColorBrush(Color.FromRgb(0x3C, 0x28, 0x2B));
         private static readonly Brush NormalTextBrush = new SolidColorBrush(Color.FromRgb(0xF2, 0xF5, 0xFA));
         private static readonly Brush MutedBrush = new SolidColorBrush(Color.FromRgb(0xAA, 0xB2, 0xBF));
         private static readonly Brush SubTextBrush = new SolidColorBrush(Color.FromRgb(0xC2, 0xC9, 0xD3));
+        private static readonly Brush DisabledCardBrush = new SolidColorBrush(Color.FromRgb(0x24, 0x28, 0x2F));
         private static readonly Brush CardBgBrush = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x26));
         private static readonly Brush CardBorderBrush = new SolidColorBrush(Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
         private static readonly Brush FaultCardBorderBrush = new SolidColorBrush(Color.FromArgb(0x88, 0xFF, 0xAB, 0xA3));
         private static readonly Brush FaultBgBrush = new SolidColorBrush(Color.FromRgb(0x53, 0x36, 0x36));
         private static readonly Brush FaultTextBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xD0, 0xC9));
         private static readonly Brush SourceBadgeBgBrush = new SolidColorBrush(Color.FromRgb(0x2C, 0x31, 0x3A));
+        private static readonly Brush RowDividerBrush = new SolidColorBrush(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF));
+
+        private enum NavPage
+        {
+            General,
+            Shortcuts,
+            Plugins,
+            About
+        }
 
         private readonly ShortcutBinding[] draft;
         private readonly Button[] keyButtons = new Button[ShortcutCatalog.Count];
@@ -37,10 +52,18 @@ namespace TinyViewer
         private readonly Dictionary<string, bool> pluginDraft = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, CheckBox> pluginCheckBoxes = new(StringComparer.OrdinalIgnoreCase);
         private readonly bool initialized;
+        private NavPage currentPage = NavPage.General;
+        private int totalPluginCount;
+        private int changedPluginCount;
+        private bool hasShortcutConflicts;
         private int recordingIndex = -1;
         private string transientNote;
         private int copyFeedbackVersion;
 
+        private UIElement recordingGlow;
+        internal bool ResultEnableAnimations { get; private set; }
+        internal bool ResultEnableImageTransition { get; private set; }
+        internal CheckerboardTheme ResultCheckerboardTheme { get; private set; }
         internal ShortcutBinding[] ResultShortcuts { get; private set; }
         internal SettingsLocation ResultLocation { get; private set; }
         internal Dictionary<string, bool> ResultPluginStates { get; private set; }
@@ -64,9 +87,11 @@ namespace TinyViewer
             Func<SettingsLocation, bool> canWriteChecker = null)
         {
             InitializeComponent();
+            Loaded += (_, _) => Motion.AnimateScale((UIElement)Content);
             Owner = owner;
             WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
             MaxHeight = Math.Max(420, SystemParameters.WorkArea.Height - 40);
+            MaxWidth = Math.Max(600, SystemParameters.WorkArea.Width - 40);
 
             initialLocation = currentLocation;
             initialCanWriteOverride = canWriteOverride;
@@ -76,9 +101,7 @@ namespace TinyViewer
                 ? (ShortcutBinding[])currentShortcuts.Clone()
                 : ShortcutCatalog.CreateDefaults();
 
-            AssociationStatus.Text = FileAssociation.IsRegistered(out bool moved)
-                ? "当前已在系统用户配置中登记本程序。"
-                : moved ? "检测到程序路径已变更，请重新登记。" : "尚未登记为默认看图程序。";
+            InitializeAboutInfo();
 
             if (currentLocation == SettingsLocation.UserProfile)
             {
@@ -89,11 +112,324 @@ namespace TinyViewer
                 AppDirectoryRadio.IsChecked = true;
             }
 
+            AnimationsSwitch.IsChecked = AppSettings.Current.EnableAnimations;
+            AnimationsSwitch.Checked += (_, _) =>
+            {
+                SyncToggleSwitch(AnimationsSwitch, true);
+                SyncImageTransitionSwitchEnabled();
+            };
+            AnimationsSwitch.Unchecked += (_, _) =>
+            {
+                SyncToggleSwitch(AnimationsSwitch, true);
+                SyncImageTransitionSwitchEnabled();
+            };
+            AnimationsSwitch.Loaded += (_, _) => SyncToggleSwitch(AnimationsSwitch, false);
+
+            ImageTransitionSwitch.IsChecked = AppSettings.Current.EnableImageTransition;
+            ImageTransitionSwitch.Checked += (_, _) => SyncToggleSwitch(ImageTransitionSwitch, true);
+            ImageTransitionSwitch.Unchecked += (_, _) => SyncToggleSwitch(ImageTransitionSwitch, true);
+            ImageTransitionSwitch.Loaded += (_, _) => SyncToggleSwitch(ImageTransitionSwitch, false);
+            SyncImageTransitionSwitchEnabled();
+            (AppSettings.Current.CheckerboardTheme == CheckerboardTheme.Light ? LightThemeRadio : DarkThemeRadio).IsChecked = true;
+            SetDisclosure(FormatsToggleButton, FormatsInfoBox, false, "支持的格式", "收起格式");
+            Closed += (_, _) => StopRecordingGlow();
             initialized = true;
             RefreshLocationState();
             BuildShortcutRows();
             RefreshShortcuts();
             BuildPluginRows(pluginHost ?? NullPluginSettingsHost.Instance, savedPluginStates);
+            InitializeAssociationState();
+            ApplyNavPage(NavPage.General);
+        }
+
+        private void InitializeAssociationState()
+        {
+            RefreshSupportedFormatsInfo();
+
+            if (FileAssociation.IsRegistered(out bool moved))
+            {
+                if (FileAssociation.HasExtensionChanges())
+                {
+                    AssociationStatus.Text = "已登记（可更新）";
+                    AssociationStatus.Foreground = WarningBrush;
+                    AssociationGuideText.Text = "检测到系统登记信息需要更新（扩展格式或类型显示已变化），请重新登记并在 Windows「默认应用」中确认。";
+                }
+                else
+                {
+                    AssociationStatus.Text = "已登记";
+                    AssociationStatus.Foreground = AccentBrush;
+                    AssociationGuideText.Text = "请在 Windows「默认应用」中确认要使用 TinyViewer 打开的格式。";
+                }
+            }
+            else if (moved)
+            {
+                AssociationStatus.Text = "路径已变更";
+                AssociationStatus.Foreground = WarningBrush;
+                AssociationGuideText.Text = "检测到程序路径已变更，请重新登记并在 Windows「默认应用」中确认。";
+            }
+            else
+            {
+                AssociationStatus.Text = "尚未登记";
+                AssociationStatus.Foreground = MutedBrush;
+                AssociationGuideText.Text = "登记后，在 Windows「默认应用」中选择 TinyViewer。";
+            }
+        }
+
+        private void RefreshSupportedFormatsInfo()
+        {
+            string[] core = FileAssociation.Extensions;
+            string[] all = FileAssociation.GetRegistrableExtensions();
+            var coreSet = new HashSet<string>(core, StringComparer.OrdinalIgnoreCase);
+            string[] extras = all.Where(ext => !coreSet.Contains(ext)).ToArray();
+
+            SupportedFormatsText.Text = "内置格式：" + FormatExtensionList(core);
+            if (extras.Length > 0)
+            {
+                PluginFormatsText.Text = $"扩展格式（已启用插件，共 {extras.Length} 种）：{FormatExtensionList(extras)}";
+                PluginFormatsText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                PluginFormatsText.Text = "";
+                PluginFormatsText.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private static string FormatExtensionList(IEnumerable<string> extensions) =>
+            string.Join("、", extensions.Select(ext =>
+            {
+                string trimmed = ext.TrimStart('.');
+                return string.Equals(trimmed, "webp", StringComparison.OrdinalIgnoreCase)
+                    ? "WebP"
+                    : trimmed.ToUpperInvariant();
+            }));
+
+        private void InitializeAboutInfo()
+        {
+            var icon = new IconBitmapDecoder(
+                new Uri("pack://application:,,,/TinyViewer;component/TinyViewer.ico"),
+                BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            TitleIcon.Source = icon.Frames[0];
+            AboutIcon.Source = icon.Frames[0];
+            foreach (var frame in icon.Frames)
+            {
+                if (frame.PixelWidth == 48) TitleIcon.Source = frame;
+                if (frame.PixelWidth == 128) AboutIcon.Source = frame;
+            }
+            AboutConfigPathText.Text = AppSettings.GetPathForLocation(initialLocation);
+            Version version = typeof(SettingsDialog).Assembly.GetName().Version;
+            AboutVersionText.Text = version != null
+                ? $"v{version.Major}.{version.Minor}.{version.Build}"
+                : "v2.0.0";
+        }
+
+        private void ProjectClicked(object sender, RoutedEventArgs e)
+        {
+            const string url = "https://github.com/chaolucky18/TinyViewer";
+            try
+            {
+                using var browser = Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                ProjectError.Text = "";
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                ProjectError.Text = "无法打开浏览器，请访问 " + url;
+            }
+        }
+
+        private void TitleBarMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == MouseButtonState.Pressed)
+            {
+                try
+                {
+                    DragMove();
+                }
+                catch (InvalidOperationException)
+                {
+                    // Ignore when window cannot be dragged in current input state.
+                }
+            }
+        }
+
+        private void NavSelectionChanged(object sender, RoutedEventArgs e)
+        {
+            if (!initialized) return;
+
+            NavPage target = NavPage.General;
+            if (NavShortcutsRadio.IsChecked == true) target = NavPage.Shortcuts;
+            else if (NavPluginsRadio.IsChecked == true) target = NavPage.Plugins;
+            else if (NavAboutRadio.IsChecked == true) target = NavPage.About;
+
+            if (sender is RadioButton radio && radio.Template?.FindName("Indicator", radio) is Border indicator)
+            {
+                Motion.AnimateDouble(indicator, HeightProperty, 4, 0);
+                Motion.AnimateDouble(indicator, HeightProperty, 16, 140);
+            }
+            ApplyNavPage(target);
+        }
+
+        private void ApplyNavPage(NavPage page)
+        {
+            if (recordingIndex >= 0 && page != NavPage.Shortcuts)
+            {
+                recordingIndex = -1;
+                transientNote = null;
+                RefreshShortcuts();
+            }
+
+            currentPage = page;
+            GeneralPage.Visibility = page == NavPage.General ? Visibility.Visible : Visibility.Collapsed;
+            ShortcutsPage.Visibility = page == NavPage.Shortcuts ? Visibility.Visible : Visibility.Collapsed;
+            PluginHeader.Visibility = PluginsPage.Visibility = page == NavPage.Plugins ? Visibility.Visible : Visibility.Collapsed;
+            AboutPage.Visibility = page == NavPage.About ? Visibility.Visible : Visibility.Collapsed;
+
+            FrameworkElement selected = page switch
+            {
+                NavPage.Shortcuts => ShortcutsPage,
+                NavPage.Plugins => PluginsPage,
+                NavPage.About => AboutPage,
+                _ => GeneralPage
+            };
+            if (IsLoaded)
+            {
+                selected.RenderTransform = new TranslateTransform(0, 6);
+                Motion.AnimateTranslate((TranslateTransform)selected.RenderTransform, 0, 140);
+                Motion.FadeTo(selected, 0, 0);
+                Motion.FadeTo(selected, 1, 140);
+            }
+            if (page == NavPage.General)
+            {
+                SyncToggleSwitch(AnimationsSwitch, false);
+                SyncToggleSwitch(ImageTransitionSwitch, false);
+                SyncImageTransitionSwitchEnabled();
+            }
+            if (page == NavPage.Plugins)
+            {
+                foreach (CheckBox box in pluginCheckBoxes.Values)
+                {
+                    SyncToggleSwitch(box, animate: false);
+                }
+            }
+
+            ContentScrollViewer?.ScrollToTop();
+            UpdateFooterAndBanners();
+        }
+
+        private static void ShowBanner(UIElement banner, bool show)
+        {
+            if (show)
+            {
+                if (banner.Visibility != Visibility.Visible || banner is FrameworkElement { Tag: false })
+                    Motion.SlideFadeIn(banner, 4, 140);
+                if (banner is FrameworkElement visible) visible.Tag = true;
+            }
+            else if (banner.Visibility == Visibility.Visible)
+            {
+                // The conflict footer must release its slot synchronously when a binding is cleared.
+                if (banner is Border { Name: "ReadOnlyBanner" or "CrossPageConflictBanner" } warning)
+                {
+                    if (warning.Tag is false) return;
+                    warning.Tag = false;
+                    Motion.SlideFadeOut(warning, () =>
+                    {
+                        if (warning.Tag is false) warning.Visibility = Visibility.Collapsed;
+                    }, 4, 120);
+                }
+                else banner.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void UpdateFooterAndBanners()
+        {
+            bool showConflict = currentPage == NavPage.Shortcuts && ConflictText.Text.Length > 0;
+            ShowBanner(ConflictBanner, showConflict);
+            ShowBanner(FooterHintText, !showConflict);
+            FooterHintText.Foreground = currentPage == NavPage.Plugins && changedPluginCount > 0
+                ? AccentBrush : MutedBrush;
+            FooterHintText.Text = currentPage switch
+            {
+                NavPage.General => "登记和取消关联立即执行，关闭设置不会撤销。",
+                NavPage.Shortcuts => "点击键帽录入快捷键，按 Esc 取消录入。",
+                NavPage.Plugins when changedPluginCount > 0 => $"已更改 {changedPluginCount} 个插件，保存后生效。",
+                NavPage.Plugins => "勾选要启用的插件，保存后生效。",
+                NavPage.About when SelectedLocation != initialLocation => "配置位置尚未更改，保存后才会迁移。",
+                NavPage.About => "快捷键、窗口状态与插件配置保存在 settings.json 中。",
+                _ => ""
+            };
+
+            bool showCrossPageConflict = hasShortcutConflicts && currentPage != NavPage.Shortcuts;
+            ShowBanner(CrossPageConflictBanner, showCrossPageConflict);
+        }
+
+        private void GoToShortcutsClicked(object sender, RoutedEventArgs e)
+        {
+            NavShortcutsRadio.IsChecked = true;
+        }
+
+        private static void SetDisclosure(Button button, FrameworkElement panel, bool expand, string closed, string open)
+        {
+            if (button.Content is not StackPanel caption)
+            {
+                caption = new StackPanel { Orientation = Orientation.Horizontal };
+                caption.Children.Add(new TextBlock());
+                var arrow = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M1,1 L6,6 11,1"), Stroke = AccentBrush, StrokeThickness = 1.5,
+                    StrokeLineJoin = PenLineJoin.Round, VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(6, 0, 0, 0), RenderTransformOrigin = new Point(.5, .5),
+                    RenderTransform = new RotateTransform()
+                };
+                caption.Children.Add(arrow);
+                button.Content = caption;
+            }
+            ((TextBlock)caption.Children[0]).Text = expand ? open : closed;
+            button.Tag = expand;
+            Motion.AnimateDouble((RotateTransform)caption.Children[1].RenderTransform,
+                RotateTransform.AngleProperty, expand ? 180 : 0, 160);
+            if (expand)
+            {
+                bool opening = panel.Visibility != Visibility.Visible;
+                Motion.SlideFadeIn(panel, 5, 160);
+                if (Motion.IsEnabled && panel.Parent is FrameworkElement parent && parent.ActualWidth > 0)
+                {
+                    double from = opening ? 0 : panel.ActualHeight;
+                    panel.BeginAnimation(HeightProperty, null);
+                    panel.Height = double.NaN;
+                    panel.Measure(new Size(parent.ActualWidth, double.PositiveInfinity));
+                    double height = panel.DesiredSize.Height - panel.Margin.Top - panel.Margin.Bottom;
+                    panel.ClipToBounds = true;
+                    panel.BeginAnimation(HeightProperty, new DoubleAnimation(from, Math.Max(0, height),
+                        TimeSpan.FromMilliseconds(160)) { EasingFunction = Motion.EaseOutCubic, FillBehavior = FillBehavior.Stop });
+                }
+            }
+            else if (panel.Visibility == Visibility.Visible)
+            {
+                double from = panel.ActualHeight;
+                panel.BeginAnimation(HeightProperty, null);
+                if (Motion.IsEnabled)
+                {
+                    panel.Height = from;
+                    Motion.AnimateDouble(panel, HeightProperty, 0, 140);
+                }
+                Motion.SlideFadeOut(panel, () =>
+                {
+                    if (button.Tag is not false) return;
+                    panel.Visibility = Visibility.Collapsed;
+                    panel.BeginAnimation(HeightProperty, null);
+                    panel.Height = double.NaN;
+                }, 5, 140);
+            }
+        }
+
+        private void ToggleFormatsInfoClicked(object sender, RoutedEventArgs e)
+        {
+            SetDisclosure(FormatsToggleButton, FormatsInfoBox, FormatsToggleButton.Tag is not true, "支持的格式", "收起格式");
+        }
+
+        private void SwitchToUserProfileClicked(object sender, RoutedEventArgs e)
+        {
+            UserProfileRadio.IsChecked = true;
         }
 
         private bool IsLocationWritable(SettingsLocation location)
@@ -112,36 +448,32 @@ namespace TinyViewer
             SettingsLocation selected = SelectedLocation;
             string targetPath = AppSettings.GetPathForLocation(selected);
             ConfigPathText.Text = targetPath;
+            ConfigPathText.ToolTip = targetPath;
 
             bool writable = IsLocationWritable(selected);
             if (!writable)
             {
-                ReadOnlyText.Text = selected == SettingsLocation.AppDirectory
-                    ? "当前选中的软件同级目录为只读或不可写入。可切换为“用户家目录”持久化保存，否则改动仅本次运行生效。"
-                    : "当前选中的用户家目录不可写入。改动仅本次运行生效，看图功能照常可用。";
-                ReadOnlyBanner.Visibility = Visibility.Visible;
+                bool canSwitchToUser = selected == SettingsLocation.AppDirectory;
+                ReadOnlyText.Text = canSwitchToUser
+                    ? "便携目录只读，设置无法保存。可切换到用户目录。"
+                    : "用户目录只读，设置无法保存。改动仅本次运行生效。";
+                SwitchToUserProfileButton.Visibility = canSwitchToUser ? Visibility.Visible : Visibility.Collapsed;
+                ShowBanner(ReadOnlyBanner, true);
             }
             else
             {
-                ReadOnlyBanner.Visibility = Visibility.Collapsed;
+                ShowBanner(ReadOnlyBanner, false);
+                SwitchToUserProfileButton.Visibility = Visibility.Collapsed;
             }
 
-            if (selected != initialLocation)
-            {
-                LocationHintText.Text = selected == SettingsLocation.UserProfile
-                    ? "点击「保存」后将把配置原子迁移至用户家目录，并尝试自动清理软件同级目录的旧 settings.json。"
-                    : "点击「保存」后将把配置原子迁移至软件同级目录，并尝试自动清理用户家目录的旧 settings.json。";
-                LocationHintText.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                LocationHintText.Text = "";
-                LocationHintText.Visibility = Visibility.Collapsed;
-            }
-
-            FooterHintText.Text = selected == SettingsLocation.UserProfile
-                ? "快捷键、窗口状态与插件配置将保存至用户家目录（settings.json）"
-                : "快捷键、窗口状态与插件配置将保存至软件同级目录（settings.json）";
+            bool migrating = selected != initialLocation && writable;
+            LocationHintText.Foreground = migrating ? AccentBrush : MutedBrush;
+            LocationHintText.Text = !writable ? "改动仅本次运行生效。"
+                : migrating ? "保存后将迁移配置，并尝试删除原目录中的旧配置。"
+                : selected == SettingsLocation.AppDirectory
+                    ? "移动整个程序文件夹时，配置也会一起保留。"
+                    : "配置保存在当前 Windows 用户的 AppData 目录中。";
+            UpdateFooterAndBanners();
         }
 
         private void LocationRadioChanged(object sender, RoutedEventArgs e)
@@ -170,12 +502,31 @@ namespace TinyViewer
             }
 
             int version = ++copyFeedbackVersion;
-            CopyPathButton.Content = copied ? "已复制" : "复制失败";
+            CopyPathButton.Content = copied ? "✓ 已复制" : "复制失败";
+            CopyPathButton.Tag = "CopyFeedback";
+            AnimateCopyColor(copied ? Color.FromRgb(38, 90, 74) : Color.FromRgb(94, 53, 54));
             await Task.Delay(1500);
             if (copyFeedbackVersion == version)
             {
                 CopyPathButton.Content = "复制路径";
+                AnimateCopyColor(Color.FromRgb(52, 57, 66), () =>
+                {
+                    if (version != copyFeedbackVersion) return;
+                    CopyPathButton.ClearValue(BackgroundProperty);
+                    CopyPathButton.Tag = null;
+                });
             }
+        }
+
+        private void AnimateCopyColor(Color color, Action done = null)
+        {
+            Color from = ((SolidColorBrush)CopyPathButton.Background).Color;
+            var brush = new SolidColorBrush(color);
+            CopyPathButton.Background = brush;
+            if (!Motion.IsEnabled) { done?.Invoke(); return; }
+            var fade = new ColorAnimation(from, color, TimeSpan.FromMilliseconds(150)) { FillBehavior = FillBehavior.Stop };
+            if (done != null) fade.Completed += (_, _) => done();
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, fade);
         }
 
         private void BuildShortcutRows()
@@ -188,20 +539,20 @@ namespace TinyViewer
                 int rowIndex = i;
                 var row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(196) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 230 });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
 
                 var label = new TextBlock
                 {
                     Text = ShortcutCatalog.Labels[i],
                     VerticalAlignment = VerticalAlignment.Center,
                     FontSize = 13,
-                    Margin = new Thickness(4, 0, 8, 0),
+                    Margin = new Thickness(2, 0, 10, 0),
                     TextWrapping = TextWrapping.Wrap
                 };
                 Grid.SetColumn(label, 0);
 
-                var keyBtn = new Button { Style = keyStyle, Margin = new Thickness(4, 0, 4, 0) };
+                var keyBtn = new Button { Style = keyStyle, Margin = new Thickness(0, 0, 6, 0) };
                 AutomationProperties.SetName(keyBtn, "录制" + ShortcutCatalog.Labels[i]);
                 keyBtn.Click += (_, _) =>
                 {
@@ -239,7 +590,7 @@ namespace TinyViewer
                 var host = new Border
                 {
                     BorderThickness = new Thickness(0, 0, 0, 1),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF)),
+                    BorderBrush = RowDividerBrush,
                     Child = row
                 };
                 ShortcutRows.Children.Add(host);
@@ -252,6 +603,7 @@ namespace TinyViewer
             pluginCheckBoxes.Clear();
             initialPluginStates.Clear();
             pluginDraft.Clear();
+            totalPluginCount = changedPluginCount = 0;
 
             IReadOnlyList<PluginDescriptor> plugins;
             try
@@ -268,20 +620,25 @@ namespace TinyViewer
             {
                 PluginEmptyBorder.Visibility = Visibility.Visible;
                 PluginCountText.Text = "";
+                PluginsFaultDot.Visibility = Visibility.Collapsed;
                 return;
             }
 
             PluginEmptyBorder.Visibility = Visibility.Collapsed;
-            PluginCountText.Text = $"共 {plugins.Count} 个插件";
 
             var checkBoxStyle = (Style)FindResource("DarkCheckBox");
+            var linkButtonStyle = (Style)FindResource("LinkButton");
+            bool hasAnyFault = false;
 
             foreach (PluginDescriptor plugin in plugins)
             {
                 if (plugin == null) continue;
+                totalPluginCount++;
 
                 string pluginId = string.IsNullOrWhiteSpace(plugin.Id) ? null : plugin.Id.Trim().ToLowerInvariant();
                 bool isFaulted = plugin.Status == PluginStatus.Faulted;
+                if (isFaulted) hasAnyFault = true;
+
                 bool isEnabled = ResolveInitialPluginEnabled(plugin, pluginId, savedPluginStates);
 
                 if (pluginId != null)
@@ -299,14 +656,14 @@ namespace TinyViewer
                     Background = CardBgBrush,
                     BorderBrush = isFaulted ? FaultCardBorderBrush : CardBorderBrush,
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(10, 8, 10, 8),
-                    Margin = new Thickness(0, 0, 0, 6)
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(12, 8, 12, 8),
+                    Margin = new Thickness(0, 0, 0, 8)
                 };
 
                 var body = new StackPanel();
 
-                // Header line: checkbox + name + version + kind badge + source badge + fault badge
+                // 顶部主行：CheckBox + 名称 + 类型徽章 + 异常徽章 + 右侧「详情」按钮
                 var header = new DockPanel { LastChildFill = true };
 
                 var checkBox = new CheckBox
@@ -314,56 +671,56 @@ namespace TinyViewer
                     Style = checkBoxStyle,
                     IsChecked = isEnabled,
                     IsEnabled = pluginId != null && !isFaulted,
-                    Margin = new Thickness(0, 0, 4, 0),
+                    Margin = new Thickness(0, 0, 8, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                     ToolTip = isFaulted ? "插件异常，无法启用" : "启用或禁用该插件"
                 };
+                checkBox.Loaded += (_, _) => SyncToggleSwitch(checkBox, animate: false);
                 AutomationProperties.SetName(checkBox, "启用插件 " + displayName);
 
-                if (pluginId != null)
-                {
-                    string capturedId = pluginId;
-                    checkBox.Checked += (_, _) => pluginDraft[capturedId] = true;
-                    checkBox.Unchecked += (_, _) => pluginDraft[capturedId] = false;
-                    pluginCheckBoxes[pluginId] = checkBox;
-                }
+                if (pluginId != null) pluginCheckBoxes[pluginId] = checkBox;
 
                 DockPanel.SetDock(checkBox, Dock.Left);
                 header.Children.Add(checkBox);
 
+                // 详情折叠面板（按需展开）
+                var detailsPanel = BuildPluginDetailsPanel(plugin, isFaulted);
+                var detailsButton = new Button
+                {
+                    Style = linkButtonStyle,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(8, 0, 0, 0)
+                };
+                SetDisclosure(detailsButton, detailsPanel, false, "展开", "收起");
+                AutomationProperties.SetName(detailsButton, "查看插件详情 " + displayName);
+                DockPanel.SetDock(detailsButton, Dock.Right);
+                header.Children.Add(detailsButton);
+
                 var titleWrap = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
-                titleWrap.Children.Add(new TextBlock
+                var title = new TextBlock
                 {
                     Text = displayName,
-                    FontSize = 13,
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 13.5,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = NormalTextBrush,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 6, 0)
-                });
-
+                    Margin = new Thickness(0, 0, 8, 0)
+                };
+                titleWrap.Children.Add(title);
+                titleWrap.Children.Add(CreateKindBadge(plugin.Kind));
                 if (!string.IsNullOrWhiteSpace(plugin.Version))
                 {
                     titleWrap.Children.Add(new TextBlock
                     {
                         Text = "v" + plugin.Version.Trim(),
-                        FontSize = 12,
-                        Foreground = MutedBrush,
                         VerticalAlignment = VerticalAlignment.Center,
-                        Margin = new Thickness(0, 0, 8, 0)
+                        Foreground = MutedBrush,
+                        FontSize = 11.5,
+                        Margin = new Thickness(0, 0, 6, 0)
                     });
                 }
-
-                titleWrap.Children.Add(CreateKindBadge(plugin.Kind));
-
-                string sourceLabel = plugin.IsFromConfigDirectory ? "配置目录" : "程序目录";
-                var sourceBadge = CreateBadge(sourceLabel, SourceBadgeBgBrush, SubTextBrush);
-                if (!string.IsNullOrWhiteSpace(plugin.PluginDirectory))
-                {
-                    sourceBadge.ToolTip = plugin.PluginDirectory;
-                }
-                titleWrap.Children.Add(sourceBadge);
 
                 if (isFaulted)
                 {
@@ -373,57 +730,197 @@ namespace TinyViewer
                 header.Children.Add(titleWrap);
                 body.Children.Add(header);
 
-                // Description & source directory
-                if (!string.IsNullOrWhiteSpace(plugin.Description))
+                // 第二行：单行摘要（异常时显示错误摘要，否则显示简短描述）
+                string summaryText = isFaulted || !string.IsNullOrWhiteSpace(plugin.ErrorMessage)
+                    ? (string.IsNullOrWhiteSpace(plugin.ErrorMessage) ? "插件清单无效或运行时加载失败。" : plugin.ErrorMessage.Trim())
+                    : (string.IsNullOrWhiteSpace(plugin.Description) ? null : plugin.Description.Trim());
+
+                TextBlock summary = null;
+                if (!string.IsNullOrWhiteSpace(summaryText))
                 {
-                    body.Children.Add(new TextBlock
+                    summary = new TextBlock
                     {
-                        Text = plugin.Description.Trim(),
+                        Text = summaryText,
                         FontSize = 12,
-                        Foreground = SubTextBrush,
-                        TextWrapping = TextWrapping.Wrap,
-                        Margin = new Thickness(27, 4, 0, 0)
-                    });
-                }
-
-                if (!string.IsNullOrWhiteSpace(plugin.PluginDirectory))
-                {
-                    body.Children.Add(new TextBlock
-                    {
-                        Text = "目录：" + plugin.PluginDirectory,
-                        FontSize = 11,
-                        Foreground = MutedBrush,
+                        Foreground = isFaulted || !string.IsNullOrWhiteSpace(plugin.ErrorMessage) ? FaultTextBrush : SubTextBrush,
                         TextTrimming = TextTrimming.CharacterEllipsis,
-                        ToolTip = plugin.PluginDirectory,
-                        Margin = new Thickness(27, 3, 0, 0)
-                    });
-                }
-
-                if (isFaulted || !string.IsNullOrWhiteSpace(plugin.ErrorMessage))
-                {
-                    string reason = string.IsNullOrWhiteSpace(plugin.ErrorMessage)
-                        ? "插件清单无效或运行时加载失败。"
-                        : plugin.ErrorMessage.Trim();
-                    var errorBox = new Border
-                    {
-                        Background = FaultBgBrush,
-                        CornerRadius = new CornerRadius(4),
-                        Padding = new Thickness(8, 5, 8, 5),
-                        Margin = new Thickness(27, 5, 0, 0),
-                        Child = new TextBlock
-                        {
-                            Text = "错误原因：" + reason,
-                            FontSize = 12,
-                            Foreground = FaultTextBrush,
-                            TextWrapping = TextWrapping.Wrap
-                        }
+                        Margin = new Thickness(48, 4, 0, 0)
                     };
-                    body.Children.Add(errorBox);
+                    body.Children.Add(summary);
                 }
 
+                detailsButton.Click += (_, _) =>
+                {
+                    bool expand = detailsButton.Tag is not true;
+                    SetDisclosure(detailsButton, detailsPanel, expand, "展开", "收起");
+                    AutomationProperties.SetName(detailsButton, (expand ? "收起" : "展开") + displayName + "详情");
+                    if (summary != null)
+                    {
+                        bool hasError = isFaulted || !string.IsNullOrWhiteSpace(plugin.ErrorMessage);
+                        summary.Visibility = expand && hasError ? Visibility.Collapsed : Visibility.Visible;
+                        summary.TextWrapping = expand ? TextWrapping.Wrap : TextWrapping.NoWrap;
+                    }
+                    if (expand)
+                    {
+                        card.UpdateLayout();
+                        card.BringIntoView(new Rect(0, 0, card.ActualWidth, card.ActualHeight + 8));
+                    }
+                };
+
+                if (!isFaulted && pluginId != null)
+                {
+                    void UpdateAppearance(bool enabled)
+                    {
+                        title.Foreground = enabled ? NormalTextBrush : MutedBrush;
+                        card.Background = enabled ? CardBgBrush : DisabledCardBrush;
+                        if (summary != null && string.IsNullOrWhiteSpace(plugin.ErrorMessage))
+                            summary.Foreground = enabled ? SubTextBrush : MutedBrush;
+                    }
+                    void OnToggled(object sender, RoutedEventArgs e)
+                    {
+                        bool enabled = checkBox.IsChecked == true;
+                        pluginDraft[pluginId] = enabled;
+                        UpdateAppearance(enabled);
+                        SyncToggleSwitch(checkBox, animate: checkBox.IsLoaded);
+                        RefreshPluginSummary();
+                    }
+                    checkBox.Checked += OnToggled;
+                    checkBox.Unchecked += OnToggled;
+                    UpdateAppearance(isEnabled);
+                }
+                body.Children.Add(detailsPanel);
                 card.Child = body;
                 PluginRows.Children.Add(card);
             }
+
+            PluginsFaultDot.Visibility = hasAnyFault ? Visibility.Visible : Visibility.Collapsed;
+            RefreshPluginSummary();
+        }
+
+        private static Border BuildPluginDetailsPanel(PluginDescriptor plugin, bool isFaulted)
+        {
+            var stack = new StackPanel();
+
+            var metaWrap = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+            string sourceLabel = plugin.IsFromConfigDirectory ? "配置目录" : "程序目录";
+            metaWrap.Children.Add(CreateBadge(sourceLabel, SourceBadgeBgBrush, SubTextBrush));
+            if (!string.IsNullOrWhiteSpace(plugin.Id))
+            {
+                metaWrap.Children.Add(new TextBlock
+                {
+                    Text = plugin.Id.Trim(),
+                    FontSize = 11.5,
+                    FontFamily = new FontFamily("Consolas, Microsoft YaHei UI"),
+                    Foreground = MutedBrush,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+            stack.Children.Add(metaWrap);
+
+            if ((isFaulted || !string.IsNullOrWhiteSpace(plugin.ErrorMessage)) && !string.IsNullOrWhiteSpace(plugin.Description))
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = plugin.Description.Trim(),
+                    FontSize = 12,
+                    Foreground = SubTextBrush,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 2, 0, 0)
+                });
+            }
+
+            if (!string.IsNullOrWhiteSpace(plugin.PluginDirectory))
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = "目录：" + plugin.PluginDirectory,
+                    FontSize = 11.5,
+                    FontFamily = new FontFamily("Consolas, Microsoft YaHei UI"),
+                    Foreground = MutedBrush,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 4, 0, 0)
+                });
+            }
+
+            if (isFaulted || !string.IsNullOrWhiteSpace(plugin.ErrorMessage))
+            {
+                string reason = string.IsNullOrWhiteSpace(plugin.ErrorMessage)
+                    ? "插件清单无效或运行时加载失败。"
+                    : plugin.ErrorMessage.Trim();
+                stack.Children.Add(new Border
+                {
+                    Background = FaultBgBrush,
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(8, 5, 8, 5),
+                    Margin = new Thickness(0, 6, 0, 0),
+                    Child = new TextBlock
+                    {
+                        Text = "错误原因：" + reason,
+                        FontSize = 12,
+                        Foreground = FaultTextBrush,
+                        TextWrapping = TextWrapping.Wrap
+                    }
+                });
+            }
+
+            return new Border
+            {
+                Visibility = Visibility.Collapsed,
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                BorderBrush = RowDividerBrush,
+                Margin = new Thickness(48, 8, 0, 0),
+                Padding = new Thickness(0, 8, 0, 0),
+                Child = stack
+            };
+        }
+
+        private void SyncImageTransitionSwitchEnabled()
+        {
+            bool animationsOn = AnimationsSwitch.IsChecked == true;
+            ImageTransitionSwitch.IsEnabled = animationsOn;
+            ImageTransitionText.Opacity = animationsOn ? 1.0 : 0.55;
+        }
+
+        private static void SyncToggleSwitch(CheckBox checkBox, bool animate)
+        {
+            checkBox.ApplyTemplate();
+            if (checkBox.Template == null) return;
+            bool isOn = checkBox.IsChecked == true;
+            int ms = animate ? 140 : 0;
+            if (checkBox.Template.FindName("ThumbShift", checkBox) is TranslateTransform shift)
+            {
+                Motion.AnimateDouble(shift, TranslateTransform.XProperty, isOn ? 16 : 0, ms);
+            }
+            if (checkBox.Template.FindName("Track", checkBox) is UIElement track)
+            {
+                Motion.FadeTo(track, isOn ? 1 : 0, ms);
+            }
+        }
+
+        private void RefreshPluginSummary()
+        {
+            if (totalPluginCount <= 0)
+            {
+                PluginCountText.Text = "";
+                return;
+            }
+
+            int enabledCount = 0;
+            changedPluginCount = 0;
+            foreach (KeyValuePair<string, bool> pair in pluginDraft)
+            {
+                if (pair.Value && pluginCheckBoxes.TryGetValue(pair.Key, out CheckBox box) && box.IsEnabled)
+                {
+                    enabledCount++;
+                }
+                if (!initialPluginStates.TryGetValue(pair.Key, out bool initialValue) || initialValue != pair.Value)
+                {
+                    changedPluginCount++;
+                }
+            }
+
+            PluginCountText.Text = $"已勾选 {enabledCount} / {totalPluginCount}";
+            UpdateFooterAndBanners();
         }
 
         private static bool ResolveInitialPluginEnabled(
@@ -445,7 +942,7 @@ namespace TinyViewer
         private static Border CreateKindBadge(PluginKind kind) => kind switch
         {
             PluginKind.Decoder => CreateBadge("解码", new SolidColorBrush(Color.FromRgb(0x23, 0x42, 0x5A)), new SolidColorBrush(Color.FromRgb(0x9C, 0xDC, 0xFF))),
-            PluginKind.DetailPanel => CreateBadge("详情", new SolidColorBrush(Color.FromRgb(0x2D, 0x3A, 0x4F)), new SolidColorBrush(Color.FromRgb(0xB6, 0xD4, 0xFF))),
+            PluginKind.DetailPanel => CreateBadge("信息栏", new SolidColorBrush(Color.FromRgb(0x2D, 0x3A, 0x4F)), new SolidColorBrush(Color.FromRgb(0xB6, 0xD4, 0xFF))),
             PluginKind.CanvasTool => CreateBadge("画布", new SolidColorBrush(Color.FromRgb(0x2B, 0x3E, 0x3A)), new SolidColorBrush(Color.FromRgb(0x9B, 0xE6, 0xD4))),
             PluginKind.Command => CreateBadge("命令", new SolidColorBrush(Color.FromRgb(0x3D, 0x34, 0x4A)), new SolidColorBrush(Color.FromRgb(0xD6, 0xB8, 0xFF))),
             _ => CreateBadge(kind.ToString(), SourceBadgeBgBrush, SubTextBrush)
@@ -472,9 +969,26 @@ namespace TinyViewer
             return pluginCheckBoxes.TryGetValue(pluginId.Trim().ToLowerInvariant(), out CheckBox box) ? box : null;
         }
 
+        private void StopRecordingGlow()
+        {
+            if (recordingGlow == null) return;
+            Motion.StopPulse(recordingGlow);
+            recordingGlow.Opacity = 0;
+            recordingGlow = null;
+        }
+
+        private static UIElement KeyGlow(Button button)
+        {
+            button.ApplyTemplate();
+            return button.Template.FindName("KeyGlow", button) as UIElement;
+        }
+
         private void RefreshShortcuts()
         {
+            StopRecordingGlow();
             HashSet<ShortcutBinding> duplicates = ShortcutCatalog.FindDuplicates(draft);
+            hasShortcutConflicts = duplicates.Count > 0;
+
             for (int i = 0; i < ShortcutCatalog.Count; i++)
             {
                 bool isRecording = recordingIndex == i;
@@ -485,38 +999,46 @@ namespace TinyViewer
                 btn.Content = isRecording ? "请按键…" : (binding.IsEmpty ? "无" : binding.Format());
                 if (isRecording)
                 {
+                    btn.Background = NormalKeyBgBrush;
                     btn.BorderBrush = AccentBrush;
                     btn.Foreground = AccentBrush;
+                    recordingGlow = KeyGlow(btn);
+                    if (recordingGlow != null)
+                    {
+                        recordingGlow.Opacity = 1;
+                        Motion.StartPulse(recordingGlow);
+                    }
                 }
                 else if (isConflict)
                 {
+                    btn.Background = ConflictKeyBgBrush;
                     btn.BorderBrush = WarningBrush;
                     btn.Foreground = WarningBrush;
                 }
                 else
                 {
+                    btn.Background = NormalKeyBgBrush;
                     btn.BorderBrush = NormalBorderBrush;
                     btn.Foreground = binding.IsEmpty ? MutedBrush : NormalTextBrush;
                 }
+                btn.ToolTip = isRecording || binding.IsEmpty ? null : btn.Content;
                 clearButtons[i].IsEnabled = !binding.IsEmpty;
+                clearButtons[i].Visibility = binding.IsEmpty ? Visibility.Hidden : Visibility.Visible;
             }
 
-            string banner = duplicates.Count > 0
+            ConflictText.Text = hasShortcutConflicts
                 ? ShortcutCatalog.FormatConflictMessage(duplicates)
-                : transientNote;
-            if (!string.IsNullOrEmpty(banner))
+                : transientNote ?? "";
+
+            ShortcutsConflictDot.Visibility = hasShortcutConflicts ? Visibility.Visible : Visibility.Collapsed;
+            if (hasShortcutConflicts)
             {
-                ConflictText.Text = banner;
-                ConflictBanner.Visibility = Visibility.Visible;
+                CrossPageConflictText.Text = ConflictText.Text;
             }
-            else
-            {
-                ConflictText.Text = "";
-                ConflictBanner.Visibility = Visibility.Collapsed;
-            }
+            UpdateFooterAndBanners();
 
             // Read-only directory still allows applying valid shortcuts for the current session.
-            SaveButton.IsEnabled = duplicates.Count == 0 && recordingIndex < 0;
+            SaveButton.IsEnabled = !hasShortcutConflicts && recordingIndex < 0;
         }
 
         protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -571,10 +1093,16 @@ namespace TinyViewer
 
                 if (ShortcutBinding.TryCapture(e, out ShortcutBinding captured, out string rejection))
                 {
+                    var recordedButton = keyButtons[recordingIndex];
                     draft[recordingIndex] = captured;
                     recordingIndex = -1;
                     transientNote = null;
                     RefreshShortcuts();
+                    if (Motion.IsEnabled && !hasShortcutConflicts && KeyGlow(recordedButton) is UIElement glow)
+                    {
+                        Motion.FadeTo(glow, 1, 0);
+                        Motion.FadeTo(glow, 0, 200);
+                    }
                 }
                 else if (!string.IsNullOrEmpty(rejection))
                 {
@@ -593,13 +1121,25 @@ namespace TinyViewer
             try
             {
                 FileAssociation.Register();
+                RefreshSupportedFormatsInfo();
+                int total = FileAssociation.GetRegistrableExtensions().Length;
+                int coreCount = FileAssociation.Extensions.Length;
+                int extraCount = Math.Max(0, total - coreCount);
+
+                AssociationStatus.Text = "已登记";
                 AssociationStatus.Foreground = AccentBrush;
-                AssociationStatus.Text = "已登记 6 种扩展名（JPG/JPEG/PNG/BMP/GIF/WebP）并清理旧版关联，已打开“默认应用”页请确认。";
+                AssociationGuideText.Text = "请在 Windows「默认应用」中确认要使用 TinyViewer 打开的格式。";
+                AssociationFeedback.Foreground = AccentBrush;
+                AssociationFeedback.Text = extraCount > 0
+                    ? $"已登记 {total} 种扩展名（含 {coreCount} 种内置格式与 {extraCount} 种插件扩展格式），已打开「默认应用」页请确认。"
+                    : $"已登记 {coreCount} 种扩展名（JPG/JPEG/PNG/BMP/GIF/WebP），已打开「默认应用」页请确认。";
+                AssociationFeedback.Visibility = Visibility.Visible;
             }
             catch (Exception ex)
             {
-                AssociationStatus.Foreground = WarningBrush;
-                AssociationStatus.Text = "登记失败：" + ex.Message;
+                AssociationFeedback.Foreground = WarningBrush;
+                AssociationFeedback.Text = "登记失败：" + ex.Message;
+                AssociationFeedback.Visibility = Visibility.Visible;
             }
         }
 
@@ -608,13 +1148,18 @@ namespace TinyViewer
             try
             {
                 FileAssociation.Unregister();
-                AssociationStatus.Foreground = AccentBrush;
-                AssociationStatus.Text = "已取消关联并清理本程序及旧版的系统登记信息。";
+                AssociationStatus.Text = "尚未登记";
+                AssociationStatus.Foreground = MutedBrush;
+                AssociationGuideText.Text = "登记后，在 Windows「默认应用」中选择 TinyViewer。";
+                AssociationFeedback.Foreground = AccentBrush;
+                AssociationFeedback.Text = "已取消关联并清理本程序及旧版的系统登记信息。";
+                AssociationFeedback.Visibility = Visibility.Visible;
             }
             catch (Exception ex)
             {
-                AssociationStatus.Foreground = WarningBrush;
-                AssociationStatus.Text = "取消关联失败：" + ex.Message;
+                AssociationFeedback.Foreground = WarningBrush;
+                AssociationFeedback.Text = "取消关联失败：" + ex.Message;
+                AssociationFeedback.Visibility = Visibility.Visible;
             }
         }
 
@@ -639,20 +1184,13 @@ namespace TinyViewer
         {
             if (recordingIndex >= 0 || ShortcutCatalog.FindDuplicates(draft).Count > 0) return false;
 
+            ResultEnableAnimations = AnimationsSwitch.IsChecked == true;
+            ResultEnableImageTransition = ImageTransitionSwitch.IsChecked == true;
+            ResultCheckerboardTheme = LightThemeRadio.IsChecked == true ? CheckerboardTheme.Light : CheckerboardTheme.Dark;
             ResultShortcuts = (ShortcutBinding[])draft.Clone();
             ResultLocation = SelectedLocation;
             ResultPluginStates = new Dictionary<string, bool>(pluginDraft, StringComparer.OrdinalIgnoreCase);
-
-            bool changed = false;
-            foreach (KeyValuePair<string, bool> pair in pluginDraft)
-            {
-                if (!initialPluginStates.TryGetValue(pair.Key, out bool initialValue) || initialValue != pair.Value)
-                {
-                    changed = true;
-                    break;
-                }
-            }
-            HasPluginStateChanges = changed;
+            HasPluginStateChanges = changedPluginCount > 0;
             return true;
         }
 
@@ -663,5 +1201,11 @@ namespace TinyViewer
         }
 
         private void CancelClicked(object sender, RoutedEventArgs e) => DialogResult = false;
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            WindowChromeHelper.ApplyFramelessRoundCorner(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        }
     }
 }

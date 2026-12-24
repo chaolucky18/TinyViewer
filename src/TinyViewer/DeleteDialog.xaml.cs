@@ -12,13 +12,19 @@ namespace TinyViewer
         internal DeleteDialog(Window owner, string path, bool permanent = false, string error = null)
         {
             InitializeComponent();
+            Loaded += (_, _) => Motion.AnimateScale((UIElement)Content);
             Owner = owner;
             Target.Text = Path.GetFileName(path);
             Target.ToolTip = path;
             Heading.Text = error != null ? "删除失败" : permanent ? "永久删除图片？" : "删除当前图片？";
             Title = "TinyViewer · " + Heading.Text;
             Message.Text = error ?? (permanent ? "此位置不支持回收站，将永久删除，是否继续？" : "此图片将移至回收站。");
-            var warning = new SolidColorBrush(Color.FromRgb(255, 171, 163));
+            var warning = (Brush)FindResource("DangerBrush");
+            if (permanent || error != null)
+            {
+                HeadingIcon.Stroke = warning;
+                HeadingIcon.Data = Geometry.Parse("M11,2 L21,20 H1 Z M11,8 V13 M11,16 V17");
+            }
             if (error != null)
             {
                 Heading.Foreground = warning;
@@ -37,10 +43,13 @@ namespace TinyViewer
                 if (!Confirm.IsEnabled)
                 {
                     Focus();
+                    UnlockLine.Visibility = Visibility.Visible;
+                    Motion.AnimateDouble(UnlockScale, ScaleTransform.ScaleXProperty, 1, 400, linear: true);
                     var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
                     timer.Tick += (_, _) =>
                     {
                         timer.Stop();
+                        UnlockLine.Visibility = Visibility.Collapsed;
                         Confirm.IsEnabled = true;
                         Confirm.Focus();
                     };
@@ -69,6 +78,12 @@ namespace TinyViewer
         private void ConfirmClicked(object sender, RoutedEventArgs e)
         {
             if (Confirm.IsEnabled) DialogResult = true;
+        }
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            WindowChromeHelper.ApplyFramelessRoundCorner(new System.Windows.Interop.WindowInteropHelper(this).Handle);
         }
     }
 }

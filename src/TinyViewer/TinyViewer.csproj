@@ -17,6 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="TinyViewer.ico" />
     <ProjectReference Include="../TinyViewer.Plugins/TinyViewer.Plugins.csproj" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>

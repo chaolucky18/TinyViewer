@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace TinyViewer
@@ -71,6 +70,9 @@ namespace TinyViewer
             windowMinimized = WindowState == WindowState.Minimized;
             AnimationBar.Resize(Viewport.ActualWidth);
             AnimationBar.ShowSpeed(playbackSpeed);
+            Motion.FadeTo(AnimationBar, 0, 0);
+            Motion.AnimateTranslate(AnimationBar.BarOffset, 8, 0);
+            fadingOut = true;
             AnimationBar.Visibility = AnimationMenu.Visibility = Visibility.Visible;
             frameDue = Delay(animation, 0);
             SetPlaybackState(AnimationPlaybackState.Playing);
@@ -89,7 +91,9 @@ namespace TinyViewer
             Cancel(ref animationLifetimeCts);
             AnimationBar.SpeedMenu.IsOpen = false;
             AnimationBar.Visibility = AnimationMenu.Visibility = Visibility.Collapsed;
-            AnimationBar.BeginAnimation(OpacityProperty, null);
+            AnimationBar.ResetTimeline();
+            Motion.FadeTo(AnimationBar, 1, 0);
+            Motion.AnimateTranslate(AnimationBar.BarOffset, 0, 0);
             AnimationBar.IsHitTestVisible = true;
             fadingOut = false;
         }
@@ -210,6 +214,7 @@ namespace TinyViewer
             playbackSpeed = speed;
             frameDue = now + (long)Math.Round(remaining * Delay(currentImage.Animation, animationFrame));
             AnimationBar.ShowSpeed(speed);
+            AnimationBar.FlashSpeed();
             ScheduleFrame();
         }
 
@@ -307,19 +312,14 @@ namespace TinyViewer
             if (animationLifetimeCts == null) return;
             autoHideTimer.Stop();
             AnimationBar.IsHitTestVisible = true;
-            if (BarPinned)
+            if (fadingOut)
             {
-                AnimationBar.BeginAnimation(OpacityProperty, null);
+                fadingOut = false;
+                if (AnimationBar.Opacity == 0) Motion.AnimateTranslate(AnimationBar.BarOffset, 8, 0);
+                Motion.AnimateTranslate(AnimationBar.BarOffset, 0, 150);
+                Motion.FadeTo(AnimationBar, 1, 150);
             }
-            else
-            {
-                if (fadingOut)
-                {
-                    AnimationBar.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(150)));
-                }
-                autoHideTimer.Start();
-            }
-            fadingOut = false;
+            if (!BarPinned) autoHideTimer.Start();
         }
 
         private void FadeOut(object sender, EventArgs e)
@@ -327,12 +327,11 @@ namespace TinyViewer
             autoHideTimer.Stop();
             if (BarPinned) return;
             fadingOut = true;
-            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(220));
-            fade.Completed += (_, _) =>
+            Motion.AnimateTranslate(AnimationBar.BarOffset, 6, 220);
+            Motion.FadeTo(AnimationBar, 0, 220, () =>
             {
                 if (fadingOut && !BarPinned) AnimationBar.IsHitTestVisible = false;
-            };
-            AnimationBar.BeginAnimation(OpacityProperty, fade);
+            });
         }
     }
 }
