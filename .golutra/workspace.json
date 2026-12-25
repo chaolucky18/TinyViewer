@@ -1,0 +1,97 @@
+{
+  "projectId": "fbeeb1b117d5b618217185a379069c6ec1515bafdfb0f728f140ffb546f94cc3",
+  "version": 1,
+  "members": [
+    {
+      "id": "01J00000000000000000000000",
+      "name": "群主",
+      "role": "",
+      "roleKey": "members.roles.owner",
+      "roleType": "owner",
+      "avatar": "css:anime-10014",
+      "status": "online",
+      "autoStartTerminal": false
+    }
+  ],
+  "memberSequence": {},
+  "terminal": {
+    "recentClosedTabs": []
+  },
+  "inviteSkillSelections": {
+    "assistant": [
+      "C:\\Users\\cheng\\AppData\\Roaming\\com.golutra\\skills\\project-development-quality-maintainability"
+    ],
+    "supervisor": [],
+    "member": []
+  },
+  "invitePreferences": {},
+  "inviteOnboardingPromptTemplates": {},
+  "dispatchMessagePrefixRules": {
+    "assistant": [
+      {
+        "id": "dispatch-prefix-default-assistant-collaboration-all",
+        "collaborationMode": "collaboration",
+        "senderRoles": [
+          "owner",
+          "admin",
+          "assistant",
+          "supervisor",
+          "member"
+        ],
+        "senderMemberIds": [],
+        "senderAgentTemplateFolderNames": [],
+        "skillPaths": [],
+        "channelIds": [],
+        "prefix": "需要推进任务、汇报新增结果或阻塞、完成验收，或被明确要求回应时，按当前职责链回复。无需行动、没有新增信息或仅作确认时不回复。使用 `golutra-cli chat send --stdin`，填写正文及必要接收对象或回复来源；其他缺失信息按错误提示补充。不清楚用法时运行 `golutra-cli skills chat`。避免重复回复和循环确认。",
+        "prefixByLanguage": {
+          "zh": "需要推进任务、汇报新增结果或阻塞、完成验收，或被明确要求回应时，按当前职责链回复。无需行动、没有新增信息或仅作确认时不回复。使用 `golutra-cli chat send --stdin`，填写正文及必要接收对象或回复来源；其他缺失信息按错误提示补充。不清楚用法时运行 `golutra-cli skills chat`。避免重复回复和循环确认。",
+          "en": "Reply along the current responsibility chain when advancing a task, reporting new results or blockers, completing acceptance, or explicitly asked to respond. Stay silent when no action or new information is needed, or a reply would only acknowledge. Send through `golutra-cli chat send --stdin` with text and any needed recipient or reply source; fill other missing information as requested by an error. Read `golutra-cli skills chat` only when unclear. Avoid duplicate replies and confirmation loops."
+        }
+      }
+    ],
+    "supervisor": [
+      {
+        "id": "dispatch-prefix-default-supervisor-collaboration-all",
+        "collaborationMode": "collaboration",
+        "senderRoles": [
+          "owner",
+          "admin",
+          "assistant",
+          "supervisor",
+          "member"
+        ],
+        "senderMemberIds": [],
+        "senderAgentTemplateFolderNames": [],
+        "skillPaths": [],
+        "channelIds": [],
+        "prefix": "需要推进任务、汇报新增结果或阻塞、完成验收，或被明确要求回应时，按当前职责链回复。无需行动、没有新增信息或仅作确认时不回复。使用 `golutra-cli chat send --stdin`，填写正文及必要接收对象或回复来源；其他缺失信息按错误提示补充。不清楚用法时运行 `golutra-cli skills chat`。避免重复回复和循环确认。",
+        "prefixByLanguage": {
+          "zh": "需要推进任务、汇报新增结果或阻塞、完成验收，或被明确要求回应时，按当前职责链回复。无需行动、没有新增信息或仅作确认时不回复。使用 `golutra-cli chat send --stdin`，填写正文及必要接收对象或回复来源；其他缺失信息按错误提示补充。不清楚用法时运行 `golutra-cli skills chat`。避免重复回复和循环确认。",
+          "en": "Reply along the current responsibility chain when advancing a task, reporting new results or blockers, completing acceptance, or explicitly asked to respond. Stay silent when no action or new information is needed, or a reply would only acknowledge. Send through `golutra-cli chat send --stdin` with text and any needed recipient or reply source; fill other missing information as requested by an error. Read `golutra-cli skills chat` only when unclear. Avoid duplicate replies and confirmation loops."
+        }
+      }
+    ],
+    "member": [
+      {
+        "id": "dispatch-prefix-default-member-collaboration-all",
+        "collaborationMode": "collaboration",
+        "senderRoles": [
+          "owner",
+          "admin",
+          "assistant",
+          "supervisor",
+          "member"
+        ],
+        "senderMemberIds": [],
+        "senderAgentTemplateFolderNames": [],
+        "skillPaths": [],
+        "channelIds": [],
+        "prefix": "需要推进任务、汇报新增结果或阻塞、完成验收，或被明确要求回应时，按当前职责链回复。无需行动、没有新增信息或仅作确认时不回复。使用 `golutra-cli chat send --stdin`，填写正文及必要接收对象或回复来源；其他缺失信息按错误提示补充。不清楚用法时运行 `golutra-cli skills chat`。避免重复回复和循环确认。",
+        "prefixByLanguage": {
+          "zh": "需要推进任务、汇报新增结果或阻塞、完成验收，或被明确要求回应时，按当前职责链回复。无需行动、没有新增信息或仅作确认时不回复。使用 `golutra-cli chat send --stdin`，填写正文及必要接收对象或回复来源；其他缺失信息按错误提示补充。不清楚用法时运行 `golutra-cli skills chat`。避免重复回复和循环确认。",
+          "en": "Reply along the current responsibility chain when advancing a task, reporting new results or blockers, completing acceptance, or explicitly asked to respond. Stay silent when no action or new information is needed, or a reply would only acknowledge. Send through `golutra-cli chat send --stdin` with text and any needed recipient or reply source; fill other missing information as requested by an error. Read `golutra-cli skills chat` only when unclear. Avoid duplicate replies and confirmation loops."
+        }
+      }
+    ]
+  }
+}

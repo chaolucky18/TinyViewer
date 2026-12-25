@@ -14,7 +14,16 @@ namespace TinyViewer
         ToggleDetails = 4,
         OpenSettings = 5,
         Delete = 6,
-        ToggleAnimationPlayback = 7
+        ToggleAnimationPlayback = 7,
+        CycleTransparencyBackground = 8,
+        CopyImage = 9,
+        CopyFile = 10,
+        CopyName = 11,
+        CopyPath = 12,
+        CopyDirectory = 13,
+        CopyDimensions = 14,
+        CopyMarkdown = 15,
+        CopyBase64 = 16
     }
 
     internal readonly struct ShortcutBinding(Key key, ModifierKeys modifiers = ModifierKeys.None)
@@ -201,7 +210,7 @@ namespace TinyViewer
 
     internal static class ShortcutCatalog
     {
-        internal const int Count = 8;
+        internal const int Count = 17;
 
         internal static readonly ShortcutAction[] Actions =
         [
@@ -212,7 +221,16 @@ namespace TinyViewer
             ShortcutAction.ToggleDetails,
             ShortcutAction.OpenSettings,
             ShortcutAction.Delete,
-            ShortcutAction.ToggleAnimationPlayback
+            ShortcutAction.ToggleAnimationPlayback,
+            ShortcutAction.CycleTransparencyBackground,
+            ShortcutAction.CopyImage,
+            ShortcutAction.CopyFile,
+            ShortcutAction.CopyName,
+            ShortcutAction.CopyPath,
+            ShortcutAction.CopyDirectory,
+            ShortcutAction.CopyDimensions,
+            ShortcutAction.CopyMarkdown,
+            ShortcutAction.CopyBase64
         ];
 
         internal static readonly string[] Keys =
@@ -224,7 +242,16 @@ namespace TinyViewer
             "ToggleDetails",
             "OpenSettings",
             "Delete",
-            "ToggleAnimationPlayback"
+            "ToggleAnimationPlayback",
+            "CycleTransparencyBackground",
+            "CopyImage",
+            "CopyFile",
+            "CopyName",
+            "CopyPath",
+            "CopyDirectory",
+            "CopyDimensions",
+            "CopyMarkdown",
+            "CopyBase64"
         ];
 
         internal static readonly string[] Labels =
@@ -236,7 +263,16 @@ namespace TinyViewer
             "打开 / 关闭详细信息面板",
             "进入设置",
             "删除当前图片",
-            "动图暂停 / 继续"
+            "动图暂停 / 继续",
+            "切换透明背景",
+            "复制图片",
+            "复制文件",
+            "复制文件名",
+            "复制完整路径",
+            "复制所在目录",
+            "复制图片尺寸",
+            "复制 Markdown 图片引用",
+            "复制 Base64"
         ];
 
         internal static ShortcutBinding[] CreateDefaults() =>
@@ -244,6 +280,15 @@ namespace TinyViewer
             new ShortcutBinding(Key.O, ModifierKeys.Control),
             new ShortcutBinding(Key.Left),
             new ShortcutBinding(Key.Right),
+            ShortcutBinding.None,
+            ShortcutBinding.None,
+            ShortcutBinding.None,
+            ShortcutBinding.None,
+            ShortcutBinding.None,
+            ShortcutBinding.None,
+            ShortcutBinding.None,
+            ShortcutBinding.None,
+            ShortcutBinding.None,
             ShortcutBinding.None,
             ShortcutBinding.None,
             ShortcutBinding.None,

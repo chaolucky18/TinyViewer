@@ -1,0 +1,153 @@
+<Window x:Class="TinyViewer.PrivacyCopyDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="清除隐私信息与生成副本"
+        Width="586" SizeToContent="Height" ResizeMode="NoResize"
+        Background="#272B32" Foreground="#EDF3FA"
+        FontFamily="Microsoft YaHei UI" FontSize="13.5"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#15181E"/>
+            <Setter Property="Foreground" Value="#EDF3FA"/>
+            <Setter Property="BorderBrush" Value="#495361"/>
+            <Setter Property="CaretBrush" Value="#75CAFF"/>
+            <Setter Property="Padding" Value="7,4"/>
+            <Setter Property="Margin" Value="0,4,8,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#EDF3FA"/>
+            <Setter Property="Margin" Value="0,4,16,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#EDF3FA"/>
+            <Setter Property="Margin" Value="0,6,8,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#39414D"/>
+            <Setter Property="Foreground" Value="#EDF3FA"/>
+            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="Margin" Value="4,4,0,4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}" CornerRadius="5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Opacity" Value=".84"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Face" Property="Opacity" Value=".38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Border Background="#272B32" Padding="20,16">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+            <ScrollViewer MaxHeight="72" VerticalScrollBarVisibility="Auto">
+                <TextBlock x:Name="SummaryText" Foreground="#75CAFF" TextWrapping="Wrap" Margin="0,10,0,6"/>
+            </ScrollViewer>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button IsCancel="True" Content="取消"/>
+                <Button x:Name="SubmitButton" Click="ConfirmClicked" IsDefault="True"
+                        Background="#75CAFF" Foreground="#162330" FontWeight="SemiBold"
+                        Content="生成隐私副本" Margin="10,4,0,4"/>
+            </StackPanel>
+        </StackPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      MaxHeight="{Binding BodyLimit, RelativeSource={RelativeSource AncestorType=Window}}">
+            <StackPanel>
+                <TextBlock x:Name="HeaderTitle" Text="清除隐私元数据并生成副本" FontSize="17" FontWeight="SemiBold"/>
+                <TextBlock x:Name="SourceSubtitle" Foreground="#AAB2BF" FontSize="12.5"
+                           TextWrapping="Wrap" Margin="0,4,0,10"/>
+
+                <!-- 清理模式 -->
+                <Border Background="#1D2026" BorderBrush="#24FFFFFF" BorderThickness="1"
+                        CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="清理模式" Foreground="#A0D5FF" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <RadioButton x:Name="StripAllRadio" IsChecked="True" Content="清除全部可识别隐私元数据（默认）"/>
+                        <TextBlock Text="移除全部 EXIF（含 GPS、拍摄时间、设备型号、序列号与嵌入缩略图）、XMP、IPTC 及文件注释。"
+                                   Foreground="#AAB2BF" FontSize="12" TextWrapping="Wrap" Margin="20,0,0,6"/>
+                        <RadioButton x:Name="StripLocationRadio" Content="仅清理定位信息（GPS / XMP / IPTC 位置）"/>
+                        <TextBlock Text="清除 EXIF GPS、XMP/IPTC 地理位置、嵌入缩略图与方向标签；JPEG / TIFF 尽量保留非定位拍摄信息。"
+                                   Foreground="#AAB2BF" FontSize="12" TextWrapping="Wrap" Margin="20,0,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 输出格式与编码说明 -->
+                <Border Background="#1D2026" BorderBrush="#24FFFFFF" BorderThickness="1"
+                        CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="输出格式与颜色信息" Foreground="#A0D5FF" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <StackPanel x:Name="FormatRadios" Orientation="Horizontal">
+                            <RadioButton x:Name="JpegRadio" Content="JPEG"/>
+                            <RadioButton x:Name="PngRadio" Content="PNG"/>
+                            <RadioButton x:Name="TiffRadio" Content="TIFF"/>
+                            <RadioButton x:Name="BmpRadio" Content="BMP"/>
+                        </StackPanel>
+                        <StackPanel x:Name="QualityPanel" Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBlock Text="JPEG 质量" VerticalAlignment="Center"/>
+                            <Slider x:Name="QualitySlider" Minimum="10" Maximum="100" Value="92"
+                                    IsSnapToTickEnabled="True" TickFrequency="1" Width="220" Margin="14,4"/>
+                            <TextBlock x:Name="QualityValueText" Text="92" VerticalAlignment="Center" Foreground="#75CAFF"/>
+                        </StackPanel>
+                        <StackPanel x:Name="MattePanel" Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBlock Text="透明区域底色" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBox x:Name="MatteHexBox" Text="#FFFFFF" Width="100"/>
+                            <Border x:Name="MatteSwatch" Width="46" Height="24" CornerRadius="4"
+                                    BorderBrush="#40FFFFFF" BorderThickness="1" Margin="0,0,8,0"/>
+                            <TextBlock Text="#RRGGBB" VerticalAlignment="Center" Foreground="#AAB2BF" FontSize="12"/>
+                        </StackPanel>
+                        <CheckBox x:Name="PreserveIccCheck" IsChecked="True"
+                                  Content="尽量保留非隐私颜色配置（ICC / sRGB，与隐私清理范围无关）"/>
+
+                        <Border Background="#15181E" BorderBrush="#20FFFFFF" BorderThickness="1"
+                                CornerRadius="6" Padding="10,8" Margin="0,6,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="CoverageExplainText" Foreground="#DCE4EE" FontSize="12"
+                                           TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="ReencodeExplainText" Foreground="#AAB2BF" FontSize="12"
+                                           TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                <TextBlock Text="方向与验证：像素将先按 EXIF 方向摆正并移除方向标签；生成后独立重读验证目标字段，绝不覆盖原文件。"
+                                           Foreground="#81D8AE" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- 动图确认区 -->
+                <Border x:Name="AnimatedWarningBorder" Visibility="Collapsed"
+                        Background="#282124" BorderBrush="#66FFABA3" BorderThickness="1"
+                        CornerRadius="8" Padding="12,8" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock x:Name="AnimatedWarningText" Foreground="#FFABA3" FontWeight="SemiBold"
+                                   FontSize="12.5" TextWrapping="Wrap"/>
+                        <CheckBox x:Name="ConfirmAnimatedCheck" Foreground="#EDF3FA" Margin="0,6,0,0"
+                                  Content="我已确认：仅另存当前静态帧为无隐私副本（不保留动画）"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 输出路径 -->
+                <TextBlock Text="新副本保存位置（严禁覆盖原文件）" Margin="0,2,0,2"/>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="浏览…" Click="BrowseClicked"/>
+                    <TextBox x:Name="TargetPathBox"/>
+                </DockPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+    </Border>
+</Window>

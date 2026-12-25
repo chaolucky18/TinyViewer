@@ -32,6 +32,9 @@ namespace TinyViewer.Plugins
         public string ToolTip { get; set; }
         public string IconPathData { get; set; }
         public bool IsToggle { get; set; }
+        public bool ShowInToolbar { get; set; } = true;
+        public bool DefaultChecked { get; set; }
+        public CanvasToolUiEntryManifest[] Children { get; set; } = Array.Empty<CanvasToolUiEntryManifest>();
     }
 
     internal sealed class PluginManifest
@@ -616,13 +619,27 @@ namespace TinyViewer.Plugins
                 TryGetString(map, "toolTip", out string toolTip);
                 TryGetString(map, "iconPathData", out string iconPathData);
                 bool isToggle = map.TryGetValue("isToggle", out object toggleObj) && toggleObj is bool tb && tb;
+                bool showInToolbar = !map.TryGetValue("showInToolbar", out object toolbarObj) || toolbarObj is not bool stb || stb;
+                bool defaultChecked = map.TryGetValue("defaultChecked", out object checkedObj) && checkedObj is bool dcb && dcb;
+                CanvasToolUiEntryManifest[] children = Array.Empty<CanvasToolUiEntryManifest>();
+                if (map.TryGetValue("children", out object childrenObj) && childrenObj != null)
+                {
+                    if (!ValidateUiEntries(childrenObj, out children, out string childErr))
+                    {
+                        error = childErr;
+                        return false;
+                    }
+                }
                 result.Add(new CanvasToolUiEntryManifest
                 {
                     ActionId = actionId.Trim(),
                     Label = label.Trim(),
                     ToolTip = string.IsNullOrWhiteSpace(toolTip) ? label.Trim() : toolTip.Trim(),
                     IconPathData = iconPathData?.Trim(),
-                    IsToggle = isToggle
+                    IsToggle = isToggle,
+                    ShowInToolbar = showInToolbar,
+                    DefaultChecked = defaultChecked,
+                    Children = children
                 });
             }
             entries = result.ToArray();

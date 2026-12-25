@@ -23,8 +23,8 @@ try {
         [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
     }
 
-    $plugins = @('Histogram','CanvasTools','WicExtraDecoders')
-    if ($IncludeExtra) { $plugins += 'ExtraDecoders' }
+    $plugins = @('Histogram','CanvasTools','WicExtraDecoders','Palette')
+    if ($IncludeExtra) { $plugins += @('ExtraDecoders','QrScanner') }
     $projects = @($project)
     foreach ($name in $plugins) {
         $projects += Join-Path $root "src/Plugins/TinyViewer.Plugin.$name/TinyViewer.Plugin.$name.csproj"
@@ -36,7 +36,7 @@ try {
     $buildOutput = Join-Path (Split-Path -Parent $project) 'bin/Release/net48'
     $files = @{}
     foreach ($file in $packageFiles) { $files[$file] = Join-Path $buildOutput $file }
-    foreach ($name in 'Histogram','CanvasTools','WicExtraDecoders','SystemCommands') {
+    foreach ($name in 'Histogram','CanvasTools','WicExtraDecoders','SystemCommands','Palette') {
         $dir = Join-Path $root "src/Plugins/TinyViewer.Plugin.$name"
         $manifest = Join-Path $dir 'plugin.json'
         $info = Get-Content $manifest -Encoding UTF8 -Raw | ConvertFrom-Json

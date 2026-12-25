@@ -37,9 +37,21 @@ namespace TinyViewer
         private enum NavPage
         {
             General,
+            Browse,
+            Mouse,
+            Canvas,
+            Window,
+            Files,
             Shortcuts,
             Plugins,
             About
+        }
+
+        internal bool ClearRequested { get; private set; }
+        private void ClearHistoryClicked(object sender, RoutedEventArgs args)
+        {
+            ClearRequested = !ClearRequested;
+            ClearHistory.Content = ClearRequested ? "保存后清除（点击撤销）" : "清除浏览记录";
         }
 
         private readonly ShortcutBinding[] draft;
@@ -56,6 +68,7 @@ namespace TinyViewer
         private int totalPluginCount;
         private int changedPluginCount;
         private bool hasShortcutConflicts;
+        private bool hasColorValidationError;
         private int recordingIndex = -1;
         private string transientNote;
         private int copyFeedbackVersion;
@@ -68,6 +81,48 @@ namespace TinyViewer
         internal SettingsLocation ResultLocation { get; private set; }
         internal Dictionary<string, bool> ResultPluginStates { get; private set; }
         internal bool HasPluginStateChanges { get; private set; }
+
+        // S01 结果
+        internal OpenViewMode ResultInitialOpenMode { get; private set; }
+        internal bool ResultUpscaleSmallImages { get; private set; }
+        internal bool ResultKeepViewOnNavigate { get; private set; }
+        internal bool ResultLoopNavigation { get; private set; }
+        internal ImageSortField ResultSortBy { get; private set; }
+        internal bool ResultSortDescending { get; private set; }
+        internal bool ResultIncludeHiddenFiles { get; private set; }
+        internal bool ResultRememberLastImage { get; private set; }
+
+        // S02 结果
+        internal MouseWheelAction ResultWheelAction { get; private set; }
+        internal MouseCtrlWheelAction ResultCtrlWheelAction { get; private set; }
+        internal MouseDoubleClickAction ResultDoubleClickAction { get; private set; }
+        internal MouseMiddleClickAction ResultMiddleClickAction { get; private set; }
+        internal MouseSideButtonAction ResultXButton1Action { get; private set; }
+        internal MouseSideButtonAction ResultXButton2Action { get; private set; }
+        internal int ResultZoomStepPercent { get; private set; }
+        internal ZoomAnchorMode ResultZoomAnchor { get; private set; }
+        internal bool ResultInvertWheelDirection { get; private set; }
+        internal bool ResultEnableDragInertia { get; private set; }
+
+        // S03 结果
+        internal CanvasBackgroundPreset ResultCanvasBackgroundPreset { get; private set; }
+        internal string ResultCanvasBackgroundCustomColor { get; private set; }
+        internal TransparencyBackgroundMode ResultTransparencyMode { get; private set; }
+        internal string ResultTransparencyCustomColor { get; private set; }
+        internal int ResultCheckerboardCellSizeDip { get; private set; }
+        internal ZoomInterpolationMode ResultZoomInterpolation { get; private set; }
+        internal int ResultMaxZoomPercent { get; private set; }
+        internal bool ResultShowToolbar { get; private set; }
+        internal bool ResultShowStatusBar { get; private set; }
+        internal int ResultNoticeDurationMs { get; private set; }
+
+        // S05 结果
+        internal WindowStartupMode ResultWindowStartupMode { get; private set; }
+        internal bool ResultSingleInstance { get; private set; }
+        internal bool ResultAlwaysOnTop { get; private set; }
+        internal bool ResultRememberDetailsPanelState { get; private set; }
+        internal WindowEscapeBehavior ResultEscapeBehavior { get; private set; }
+        internal WindowTitleBarFormat ResultTitleBarFormat { get; private set; }
 
         internal SettingsLocation SelectedLocation =>
             UserProfileRadio.IsChecked == true ? SettingsLocation.UserProfile : SettingsLocation.AppDirectory;
@@ -126,20 +181,235 @@ namespace TinyViewer
             AnimationsSwitch.Loaded += (_, _) => SyncToggleSwitch(AnimationsSwitch, false);
 
             ImageTransitionSwitch.IsChecked = AppSettings.Current.EnableImageTransition;
-            ImageTransitionSwitch.Checked += (_, _) => SyncToggleSwitch(ImageTransitionSwitch, true);
-            ImageTransitionSwitch.Unchecked += (_, _) => SyncToggleSwitch(ImageTransitionSwitch, true);
-            ImageTransitionSwitch.Loaded += (_, _) => SyncToggleSwitch(ImageTransitionSwitch, false);
+            WireToggleSwitch(ImageTransitionSwitch);
             SyncImageTransitionSwitchEnabled();
-            (AppSettings.Current.CheckerboardTheme == CheckerboardTheme.Light ? LightThemeRadio : DarkThemeRadio).IsChecked = true;
+
+            InitializeM41SettingsControls(AppSettings.Current);
             SetDisclosure(FormatsToggleButton, FormatsInfoBox, false, "支持的格式", "收起格式");
             Closed += (_, _) => StopRecordingGlow();
             initialized = true;
+            RefreshCanvasColorControls();
             RefreshLocationState();
             BuildShortcutRows();
             RefreshShortcuts();
             BuildPluginRows(pluginHost ?? NullPluginSettingsHost.Instance, savedPluginStates);
-            InitializeAssociationState();
             ApplyNavPage(NavPage.General);
+        }
+
+        private void WireToggleSwitch(CheckBox box)
+        {
+            box.Checked += (_, _) => SyncToggleSwitch(box, true);
+            box.Unchecked += (_, _) => SyncToggleSwitch(box, true);
+            box.Loaded += (_, _) => SyncToggleSwitch(box, false);
+        }
+
+        private void InitializeM41SettingsControls(AppSettings s)
+        {
+            // S01 浏览
+            SelectComboByTag(InitialOpenModeCombo, s.InitialOpenMode.ToString());
+            UpscaleSmallImagesSwitch.IsChecked = s.UpscaleSmallImages;
+            KeepViewOnNavigateSwitch.IsChecked = s.KeepViewOnNavigate;
+            LoopNavigationSwitch.IsChecked = s.LoopNavigation;
+            SelectComboByTag(SortByCombo, s.SortBy.ToString());
+            (s.SortDescending ? SortDescRadio : SortAscRadio).IsChecked = true;
+            IncludeHiddenFilesSwitch.IsChecked = s.IncludeHiddenFiles;
+            RememberLastImageSwitch.IsChecked = s.RememberLastImage;
+            AfterTarget.SelectedIndex = (int)s.AfterDeleteTarget;
+            AfterLast.SelectedIndex = (int)s.AfterDeleteLastImage;
+            Recycle.IsChecked = s.ConfirmRecycleDelete;
+            ExpandErrors.IsChecked = s.ExpandDeleteFailureDetails;
+            Recent.IsChecked = s.EnableRecentHistory;
+            WireToggleSwitch(Recycle);
+            WireToggleSwitch(ExpandErrors);
+            WireToggleSwitch(Recent);
+            for (int i = 5; i <= 100; i++) Limit.Items.Add(new ComboBoxItem { Content = i.ToString() });
+            Limit.SelectedIndex = s.RecentHistoryLimit - 5;
+            WireToggleSwitch(UpscaleSmallImagesSwitch);
+            WireToggleSwitch(KeepViewOnNavigateSwitch);
+            WireToggleSwitch(LoopNavigationSwitch);
+            WireToggleSwitch(IncludeHiddenFilesSwitch);
+            WireToggleSwitch(RememberLastImageSwitch);
+
+            // S02 鼠标
+            SelectComboByTag(WheelActionCombo, s.WheelAction.ToString());
+            SelectComboByTag(CtrlWheelActionCombo, s.CtrlWheelAction.ToString());
+            SelectComboByTag(DoubleClickActionCombo, s.DoubleClickAction.ToString());
+            SelectComboByTag(MiddleClickActionCombo, s.MiddleClickAction.ToString());
+            SelectComboByTag(XButton1ActionCombo, s.XButton1Action.ToString());
+            SelectComboByTag(XButton2ActionCombo, s.XButton2Action.ToString());
+            ZoomStepSlider.Value = s.ZoomStepPercent;
+            ZoomStepValueText.Text = $"{s.ZoomStepPercent}%";
+            SelectComboByTag(ZoomAnchorCombo, s.ZoomAnchor.ToString());
+            InvertWheelDirectionSwitch.IsChecked = s.InvertWheelDirection;
+            DragInertiaSwitch.IsChecked = s.EnableDragInertia;
+            WireToggleSwitch(InvertWheelDirectionSwitch);
+            WireToggleSwitch(DragInertiaSwitch);
+
+            // S03 画布
+            SelectComboByTag(CanvasBgPresetCombo, s.CanvasBackgroundPreset.ToString());
+            CanvasBgCustomTextBox.Text = s.CanvasBackgroundCustomColor;
+            SelectComboByTag(TransparencyModeCombo, s.TransparencyMode.ToString());
+            TransparencyCustomTextBox.Text = s.TransparencyCustomColor;
+            CheckerboardSizeSlider.Value = s.CheckerboardCellSizeDip;
+            CheckerboardSizeValueText.Text = $"{s.CheckerboardCellSizeDip} DIP";
+            SelectComboByTag(ZoomInterpolationCombo, s.ZoomInterpolation.ToString());
+            SelectComboByTag(MaxZoomCombo, s.MaxZoomPercent.ToString());
+            ShowToolbarSwitch.IsChecked = s.ShowToolbar;
+            ShowStatusBarSwitch.IsChecked = s.ShowStatusBar;
+            NoticeDurationSlider.Value = s.NoticeDurationMs;
+            NoticeDurationValueText.Text = $"{s.NoticeDurationMs / 1000.0:0.0} 秒";
+            WireToggleSwitch(ShowToolbarSwitch);
+            WireToggleSwitch(ShowStatusBarSwitch);
+
+            // S05 窗口
+            SelectComboByTag(WindowStartupModeCombo, s.WindowStartupMode.ToString());
+            SingleInstanceSwitch.IsChecked = s.SingleInstance;
+            AlwaysOnTopSwitch.IsChecked = s.AlwaysOnTop;
+            RememberDetailsPanelSwitch.IsChecked = s.RememberDetailsPanelState;
+            SelectComboByTag(EscapeBehaviorCombo, s.EscapeBehavior.ToString());
+            SelectComboByTag(TitleBarFormatCombo, s.TitleBarFormat.ToString());
+            WireToggleSwitch(SingleInstanceSwitch);
+            WireToggleSwitch(AlwaysOnTopSwitch);
+            WireToggleSwitch(RememberDetailsPanelSwitch);
+        }
+
+        private static void SelectComboByTag(ComboBox combo, string tag)
+        {
+            foreach (object obj in combo.Items)
+            {
+                if (obj is ComboBoxItem item &&
+                    string.Equals(item.Tag as string, tag, StringComparison.OrdinalIgnoreCase))
+                {
+                    combo.SelectedItem = item;
+                    return;
+                }
+            }
+            if (combo.Items.Count > 0) combo.SelectedIndex = 0;
+        }
+
+        private static TEnum ReadComboEnum<TEnum>(ComboBox combo, TEnum fallback) where TEnum : struct
+        {
+            if (combo.SelectedItem is ComboBoxItem item &&
+                item.Tag is string raw &&
+                Enum.TryParse(raw, ignoreCase: true, out TEnum parsed) &&
+                Enum.IsDefined(typeof(TEnum), parsed))
+            {
+                return parsed;
+            }
+            return fallback;
+        }
+
+        private static int ReadComboInt(ComboBox combo, int fallback)
+        {
+            if (combo.SelectedItem is ComboBoxItem item &&
+                item.Tag is string raw &&
+                int.TryParse(raw, out int parsed))
+            {
+                return parsed;
+            }
+            return fallback;
+        }
+
+        private void ZoomStepSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (ZoomStepValueText != null)
+            {
+                ZoomStepValueText.Text = $"{(int)Math.Round(e.NewValue)}%";
+            }
+        }
+
+        private void CheckerboardSizeSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (CheckerboardSizeValueText != null)
+            {
+                CheckerboardSizeValueText.Text = $"{(int)Math.Round(e.NewValue)} DIP";
+            }
+        }
+
+        private void NoticeDurationSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (NoticeDurationValueText != null)
+            {
+                NoticeDurationValueText.Text = $"{e.NewValue / 1000.0:0.0} 秒";
+            }
+        }
+
+        private void CanvasColorOptionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!initialized) return;
+            RefreshCanvasColorControls();
+        }
+
+        private void CanvasColorTextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!initialized) return;
+            RefreshCanvasColorControls();
+        }
+
+        private void RefreshCanvasColorControls()
+        {
+            CanvasBackgroundPreset bgPreset = ReadComboEnum(CanvasBgPresetCombo, CanvasBackgroundPreset.DefaultDark);
+            TransparencyBackgroundMode transMode = ReadComboEnum(TransparencyModeCombo, TransparencyBackgroundMode.DarkCheckerboard);
+
+            bool showBgCustom = bgPreset == CanvasBackgroundPreset.Custom;
+            bool showTransCustom = transMode == TransparencyBackgroundMode.CustomSolid;
+            bool isCheckerboard = transMode is TransparencyBackgroundMode.DarkCheckerboard or TransparencyBackgroundMode.LightCheckerboard;
+
+            CanvasBgCustomRow.Visibility = showBgCustom ? Visibility.Visible : Visibility.Collapsed;
+            TransparencyCustomRow.Visibility = showTransCustom ? Visibility.Visible : Visibility.Collapsed;
+            CheckerboardSizeRow.IsEnabled = isCheckerboard;
+            CheckerboardSizeRow.Opacity = isCheckerboard ? 1.0 : 0.45;
+
+            bool bgInvalid = false;
+            if (showBgCustom)
+            {
+                if (AppSettings.TryParseHexColor(CanvasBgCustomTextBox.Text, out string normBg))
+                {
+                    CanvasBgSwatch.Background = new SolidColorBrush(AppSettings.ParseHexColor(normBg, Color.FromRgb(0x27, 0x2B, 0x32)));
+                    CanvasBgCustomTextBox.BorderBrush = NormalBorderBrush;
+                    CanvasBgCustomErrorText.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    bgInvalid = true;
+                    CanvasBgSwatch.Background = ConflictKeyBgBrush;
+                    CanvasBgCustomTextBox.BorderBrush = WarningBrush;
+                    CanvasBgCustomErrorText.Text = "请输入有效 #RRGGBB 六位十六进制颜色（如 #272B32）";
+                    CanvasBgCustomErrorText.Visibility = Visibility.Visible;
+                }
+            }
+
+            bool transInvalid = false;
+            if (showTransCustom)
+            {
+                if (AppSettings.TryParseHexColor(TransparencyCustomTextBox.Text, out string normTrans))
+                {
+                    TransparencySwatch.Background = new SolidColorBrush(AppSettings.ParseHexColor(normTrans, Color.FromRgb(0x27, 0x2B, 0x32)));
+                    TransparencyCustomTextBox.BorderBrush = NormalBorderBrush;
+                    TransparencyCustomErrorText.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    transInvalid = true;
+                    TransparencySwatch.Background = ConflictKeyBgBrush;
+                    TransparencyCustomTextBox.BorderBrush = WarningBrush;
+                    TransparencyCustomErrorText.Text = "请输入有效 #RRGGBB 六位十六进制颜色（如 #272B32）";
+                    TransparencyCustomErrorText.Visibility = Visibility.Visible;
+                }
+            }
+
+            hasColorValidationError = bgInvalid || transInvalid;
+            CanvasErrorDot.Visibility = hasColorValidationError ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSaveButtonEnabled();
+            UpdateFooterAndBanners();
+        }
+
+        private void UpdateSaveButtonEnabled()
+        {
+            if (SaveButton != null)
+            {
+                SaveButton.IsEnabled = !hasShortcutConflicts && recordingIndex < 0 && !hasColorValidationError;
+            }
         }
 
         private void InitializeAssociationState()
@@ -257,7 +527,12 @@ namespace TinyViewer
             if (!initialized) return;
 
             NavPage target = NavPage.General;
-            if (NavShortcutsRadio.IsChecked == true) target = NavPage.Shortcuts;
+            if (NavBrowseRadio.IsChecked == true) target = NavPage.Browse;
+            else if (NavMouseRadio.IsChecked == true) target = NavPage.Mouse;
+            else if (NavCanvasRadio.IsChecked == true) target = NavPage.Canvas;
+            else if (NavFilesRadio.IsChecked == true) target = NavPage.Files;
+            else if (NavWindowRadio.IsChecked == true) target = NavPage.Window;
+            else if (NavShortcutsRadio.IsChecked == true) target = NavPage.Shortcuts;
             else if (NavPluginsRadio.IsChecked == true) target = NavPage.Plugins;
             else if (NavAboutRadio.IsChecked == true) target = NavPage.About;
 
@@ -280,12 +555,22 @@ namespace TinyViewer
 
             currentPage = page;
             GeneralPage.Visibility = page == NavPage.General ? Visibility.Visible : Visibility.Collapsed;
+            BrowsePage.Visibility = page == NavPage.Browse ? Visibility.Visible : Visibility.Collapsed;
+            MousePage.Visibility = page == NavPage.Mouse ? Visibility.Visible : Visibility.Collapsed;
+            CanvasPage.Visibility = page == NavPage.Canvas ? Visibility.Visible : Visibility.Collapsed;
+            FilesPage.Visibility = page == NavPage.Files ? Visibility.Visible : Visibility.Collapsed;
+            WindowPage.Visibility = page == NavPage.Window ? Visibility.Visible : Visibility.Collapsed;
             ShortcutsPage.Visibility = page == NavPage.Shortcuts ? Visibility.Visible : Visibility.Collapsed;
             PluginHeader.Visibility = PluginsPage.Visibility = page == NavPage.Plugins ? Visibility.Visible : Visibility.Collapsed;
             AboutPage.Visibility = page == NavPage.About ? Visibility.Visible : Visibility.Collapsed;
 
             FrameworkElement selected = page switch
             {
+                NavPage.Browse => BrowsePage,
+                NavPage.Mouse => MousePage,
+                NavPage.Canvas => CanvasPage,
+                NavPage.Files => FilesPage,
+                NavPage.Window => WindowPage,
                 NavPage.Shortcuts => ShortcutsPage,
                 NavPage.Plugins => PluginsPage,
                 NavPage.About => AboutPage,
@@ -304,7 +589,37 @@ namespace TinyViewer
                 SyncToggleSwitch(ImageTransitionSwitch, false);
                 SyncImageTransitionSwitchEnabled();
             }
-            if (page == NavPage.Plugins)
+            else if (page == NavPage.Browse)
+            {
+                SyncToggleSwitch(UpscaleSmallImagesSwitch, false);
+                SyncToggleSwitch(KeepViewOnNavigateSwitch, false);
+                SyncToggleSwitch(LoopNavigationSwitch, false);
+                SyncToggleSwitch(IncludeHiddenFilesSwitch, false);
+                SyncToggleSwitch(RememberLastImageSwitch, false);
+            }
+            else if (page == NavPage.Mouse)
+            {
+                SyncToggleSwitch(InvertWheelDirectionSwitch, false);
+                SyncToggleSwitch(DragInertiaSwitch, false);
+            }
+            else if (page == NavPage.Canvas)
+            {
+                SyncToggleSwitch(ShowToolbarSwitch, false);
+                SyncToggleSwitch(ShowStatusBarSwitch, false);
+            }
+            else if (page == NavPage.Files)
+            {
+                SyncToggleSwitch(Recycle, false);
+                SyncToggleSwitch(ExpandErrors, false);
+                SyncToggleSwitch(Recent, false);
+            }
+            else if (page == NavPage.Window)
+            {
+                SyncToggleSwitch(SingleInstanceSwitch, false);
+                SyncToggleSwitch(AlwaysOnTopSwitch, false);
+                SyncToggleSwitch(RememberDetailsPanelSwitch, false);
+            }
+            else if (page == NavPage.Plugins)
             {
                 foreach (CheckBox box in pluginCheckBoxes.Values)
                 {
@@ -345,18 +660,30 @@ namespace TinyViewer
             bool showConflict = currentPage == NavPage.Shortcuts && ConflictText.Text.Length > 0;
             ShowBanner(ConflictBanner, showConflict);
             ShowBanner(FooterHintText, !showConflict);
-            FooterHintText.Foreground = currentPage == NavPage.Plugins && changedPluginCount > 0
-                ? AccentBrush : MutedBrush;
-            FooterHintText.Text = currentPage switch
+            if (hasColorValidationError)
             {
-                NavPage.General => "登记和取消关联立即执行，关闭设置不会撤销。",
-                NavPage.Shortcuts => "点击键帽录入快捷键，按 Esc 取消录入。",
-                NavPage.Plugins when changedPluginCount > 0 => $"已更改 {changedPluginCount} 个插件，保存后生效。",
-                NavPage.Plugins => "勾选要启用的插件，保存后生效。",
-                NavPage.About when SelectedLocation != initialLocation => "配置位置尚未更改，保存后才会迁移。",
-                NavPage.About => "快捷键、窗口状态与插件配置保存在 settings.json 中。",
-                _ => ""
-            };
+                FooterHintText.Foreground = WarningBrush;
+                FooterHintText.Text = "画布页存在无效的自定义颜色（需为 #RRGGBB），请修正后再保存。";
+            }
+            else
+            {
+                FooterHintText.Foreground = currentPage == NavPage.Plugins && changedPluginCount > 0
+                    ? AccentBrush : MutedBrush;
+                FooterHintText.Text = currentPage switch
+                {
+                    NavPage.General => "登记和取消关联立即执行，关闭设置不会撤销。",
+                    NavPage.Browse => "所有浏览偏好将在点击「保存」后生效。",
+                    NavPage.Mouse => "鼠标手势在点击「保存」后生效，不干扰弹窗与画布工具。",
+                    NavPage.Canvas => "画布与外观更改将在点击「保存」后立即生效。",
+                    NavPage.Window => "窗口设置保存后生效，其中「单实例运行」于下次启动生效。",
+                    NavPage.Shortcuts => "点击键帽录入快捷键，按 Esc 取消录入。",
+                    NavPage.Plugins when changedPluginCount > 0 => $"已更改 {changedPluginCount} 个插件，保存后生效。",
+                    NavPage.Plugins => "勾选要启用的插件，保存后生效。",
+                    NavPage.About when SelectedLocation != initialLocation => "配置位置尚未更改，保存后才会迁移。",
+                    NavPage.About => "快捷键、窗口状态与插件配置保存在 settings.json 中。",
+                    _ => ""
+                };
+            }
 
             bool showCrossPageConflict = hasShortcutConflicts && currentPage != NavPage.Shortcuts;
             ShowBanner(CrossPageConflictBanner, showCrossPageConflict);
@@ -1038,7 +1365,7 @@ namespace TinyViewer
             UpdateFooterAndBanners();
 
             // Read-only directory still allows applying valid shortcuts for the current session.
-            SaveButton.IsEnabled = !hasShortcutConflicts && recordingIndex < 0;
+            UpdateSaveButtonEnabled();
         }
 
         protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -1182,11 +1509,63 @@ namespace TinyViewer
 
         internal bool CommitChanges()
         {
-            if (recordingIndex >= 0 || ShortcutCatalog.FindDuplicates(draft).Count > 0) return false;
+            if (recordingIndex >= 0 || ShortcutCatalog.FindDuplicates(draft).Count > 0 || hasColorValidationError) return false;
 
+            string conflict = OrganizeData.Conflict(CompanionDataStore.LoadClassifyTargets(), draft);
+            if (conflict != null)
+            {
+                new OrganizerDialog(this, "快捷键冲突").Confirm(conflict, report:true).ShowDialog();
+                return false;
+            }
             ResultEnableAnimations = AnimationsSwitch.IsChecked == true;
             ResultEnableImageTransition = ImageTransitionSwitch.IsChecked == true;
-            ResultCheckerboardTheme = LightThemeRadio.IsChecked == true ? CheckerboardTheme.Light : CheckerboardTheme.Dark;
+
+            // S01
+            ResultInitialOpenMode = ReadComboEnum(InitialOpenModeCombo, OpenViewMode.FitWindow);
+            ResultUpscaleSmallImages = UpscaleSmallImagesSwitch.IsChecked == true;
+            ResultKeepViewOnNavigate = KeepViewOnNavigateSwitch.IsChecked == true;
+            ResultLoopNavigation = LoopNavigationSwitch.IsChecked == true;
+            ResultSortBy = ReadComboEnum(SortByCombo, ImageSortField.NameNatural);
+            ResultSortDescending = SortDescRadio.IsChecked == true;
+            ResultIncludeHiddenFiles = IncludeHiddenFilesSwitch.IsChecked == true;
+            ResultRememberLastImage = RememberLastImageSwitch.IsChecked == true;
+
+            // S02
+            ResultWheelAction = ReadComboEnum(WheelActionCombo, MouseWheelAction.Zoom);
+            ResultCtrlWheelAction = ReadComboEnum(CtrlWheelActionCombo, MouseCtrlWheelAction.Navigate);
+            ResultDoubleClickAction = ReadComboEnum(DoubleClickActionCombo, MouseDoubleClickAction.ToggleFitZoom);
+            ResultMiddleClickAction = ReadComboEnum(MiddleClickActionCombo, MouseMiddleClickAction.FitWindow);
+            ResultXButton1Action = ReadComboEnum(XButton1ActionCombo, MouseSideButtonAction.Previous);
+            ResultXButton2Action = ReadComboEnum(XButton2ActionCombo, MouseSideButtonAction.Next);
+            ResultZoomStepPercent = Math.Max(5, Math.Min(50, ((int)Math.Round(ZoomStepSlider.Value) / 5) * 5));
+            ResultZoomAnchor = ReadComboEnum(ZoomAnchorCombo, ZoomAnchorMode.Cursor);
+            ResultInvertWheelDirection = InvertWheelDirectionSwitch.IsChecked == true;
+            ResultEnableDragInertia = DragInertiaSwitch.IsChecked == true;
+
+            // S03
+            ResultCanvasBackgroundPreset = ReadComboEnum(CanvasBgPresetCombo, CanvasBackgroundPreset.DefaultDark);
+            ResultCanvasBackgroundCustomColor = AppSettings.NormalizeHexColor(
+                CanvasBgCustomTextBox.Text, AppSettings.DefaultCanvasBackgroundHex);
+            ResultTransparencyMode = ReadComboEnum(TransparencyModeCombo, TransparencyBackgroundMode.DarkCheckerboard);
+            ResultTransparencyCustomColor = AppSettings.NormalizeHexColor(
+                TransparencyCustomTextBox.Text, AppSettings.DefaultCanvasBackgroundHex);
+            ResultCheckerboardCellSizeDip = Math.Max(4, Math.Min(32, (int)Math.Round(CheckerboardSizeSlider.Value)));
+            ResultZoomInterpolation = ReadComboEnum(ZoomInterpolationCombo, ZoomInterpolationMode.Auto);
+            ResultMaxZoomPercent = ReadComboInt(MaxZoomCombo, 1200);
+            ResultShowToolbar = ShowToolbarSwitch.IsChecked == true;
+            ResultShowStatusBar = ShowStatusBarSwitch.IsChecked == true;
+            ResultNoticeDurationMs = Math.Max(500, Math.Min(5000, ((int)Math.Round(NoticeDurationSlider.Value) / 500) * 500));
+            ResultCheckerboardTheme = ResultTransparencyMode == TransparencyBackgroundMode.LightCheckerboard
+                ? CheckerboardTheme.Light : CheckerboardTheme.Dark;
+
+            // S05
+            ResultWindowStartupMode = ReadComboEnum(WindowStartupModeCombo, WindowStartupMode.RememberLast);
+            ResultSingleInstance = SingleInstanceSwitch.IsChecked == true;
+            ResultAlwaysOnTop = AlwaysOnTopSwitch.IsChecked == true;
+            ResultRememberDetailsPanelState = RememberDetailsPanelSwitch.IsChecked == true;
+            ResultEscapeBehavior = ReadComboEnum(EscapeBehaviorCombo, WindowEscapeBehavior.ExitModeOnly);
+            ResultTitleBarFormat = ReadComboEnum(TitleBarFormatCombo, WindowTitleBarFormat.FileNameAndApp);
+
             ResultShortcuts = (ShortcutBinding[])draft.Clone();
             ResultLocation = SelectedLocation;
             ResultPluginStates = new Dictionary<string, bool>(pluginDraft, StringComparer.OrdinalIgnoreCase);
@@ -1205,6 +1584,7 @@ namespace TinyViewer
         protected override void OnSourceInitialized(EventArgs e)
         {
             base.OnSourceInitialized(e);
+            InitializeAssociationState();
             WindowChromeHelper.ApplyFramelessRoundCorner(new System.Windows.Interop.WindowInteropHelper(this).Handle);
         }
     }

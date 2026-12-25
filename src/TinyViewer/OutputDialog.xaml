@@ -1,0 +1,93 @@
+﻿<Window x:Class="TinyViewer.OutputDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="566" SizeToContent="Height" ResizeMode="NoResize"
+ Background="#272B32" Foreground="#EDF3FA" FontFamily="Microsoft YaHei UI" FontSize="14"
+ WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+ <Window.Resources>
+  <Style TargetType="TextBox">
+   <Setter Property="Background" Value="#15181E"/><Setter Property="Foreground" Value="#EDF3FA"/>
+   <Setter Property="BorderBrush" Value="#495361"/><Setter Property="CaretBrush" Value="#75CAFF"/>
+   <Setter Property="Padding" Value="7,4"/><Setter Property="Margin" Value="0,4,8,4"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style TargetType="RadioButton">
+   <Setter Property="Foreground" Value="#EDF3FA"/><Setter Property="Margin" Value="0,7,19,7"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style TargetType="CheckBox">
+   <Setter Property="Foreground" Value="#EDF3FA"/><Setter Property="Margin" Value="0,6,12,6"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#39414D"/><Setter Property="Foreground" Value="#EDF3FA"/>
+   <Setter Property="Padding" Value="15,6"/><Setter Property="Margin" Value="4,4,0,4"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Face" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="5">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".8"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".38"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <DockPanel Margin="20,15">
+  <StackPanel DockPanel.Dock="Bottom">
+   <ScrollViewer MaxHeight="78" VerticalScrollBarVisibility="Auto">
+    <TextBlock x:Name="Summary" Foreground="#75CAFF" TextWrapping="Wrap" Margin="0,10,0,4"/>
+   </ScrollViewer>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+    <Button IsCancel="True" Content="取消"/><Button x:Name="Submit" Click="Confirm" IsDefault="True"
+      Background="#75CAFF" Foreground="#162330" Content="另存为" Margin="10,4,0,4"/>
+   </StackPanel>
+  </StackPanel>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="{Binding BodyLimit, RelativeSource={RelativeSource AncestorType=Window}}">
+   <StackPanel>
+    <TextBlock x:Name="Caption" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12" TextTrimming="CharacterEllipsis"/>
+    <Border Background="#1D2026" CornerRadius="8" Padding="16,10">
+     <StackPanel>
+      <StackPanel x:Name="Single">
+       <StackPanel Orientation="Horizontal" x:Name="Formats">
+        <RadioButton x:Name="Jpeg" Content="JPEG"/><RadioButton x:Name="Png" IsChecked="True" Content="PNG"/>
+        <RadioButton x:Name="Bmp" Content="BMP"/><RadioButton x:Name="Tiff" Content="TIFF"/>
+       </StackPanel>
+       <StackPanel x:Name="Lossy" Orientation="Horizontal">
+        <TextBlock Text="JPEG 质量" VerticalAlignment="Center"/><Slider x:Name="Quality" Minimum="10" Maximum="100" Value="90" IsSnapToTickEnabled="True" Width="220" Margin="16,6"/>
+        <TextBlock Text="{Binding Value, ElementName=Quality}" VerticalAlignment="Center"/>
+       </StackPanel>
+       <StackPanel x:Name="Matte" Orientation="Horizontal">
+        <TextBlock Text="透明区域底色" VerticalAlignment="Center" Margin="0,0,12,0"/>
+        <TextBox x:Name="Hex" Text="#FFFFFF" Width="110"/>
+        <Border x:Name="Swatch" Width="58" Margin="0,4,8,4" CornerRadius="4"/>
+        <TextBlock Text="#RRGGBB" VerticalAlignment="Center" Foreground="#A9B7C6"/>
+       </StackPanel>
+       <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+        <RadioButton x:Name="Original" IsChecked="True" Content="原尺寸"/><RadioButton x:Name="Percent" Content="百分比"/>
+        <RadioButton x:Name="Exact" Content="指定宽高"/><RadioButton x:Name="Longest" Content="最长边限制"/>
+       </StackPanel>
+       <StackPanel Orientation="Horizontal" x:Name="Sizing">
+        <TextBox x:Name="XSize" Width="96"/><TextBlock x:Name="Units" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <TextBox x:Name="YSize" Width="96"/><CheckBox x:Name="Ratio" IsChecked="True" Content="锁定比例"/>
+       </StackPanel>
+       <CheckBox x:Name="Apply" IsChecked="True" Content="应用当前旋转与翻转"/>
+       <CheckBox x:Name="Keep" Content="保留支持的拍摄信息（JPEG / TIFF）"/>
+       <TextBlock x:Name="Warning" Text="元数据可能包含 GPS 定位信息，请谨慎分享。" Foreground="#FFABA3" Margin="0,2,0,5"/>
+       <CheckBox x:Name="Preview" Visibility="Collapsed" Content="按预览尺寸导出（清晰度可能降低）"/>
+      </StackPanel>
+      <StackPanel x:Name="Batch">
+       <StackPanel Orientation="Horizontal"><RadioButton x:Name="All" Content="全部帧" IsChecked="True"/><RadioButton x:Name="Range" Content="指定范围（含首尾）"/></StackPanel>
+       <StackPanel Orientation="Horizontal">
+        <TextBlock Text="起始帧  " VerticalAlignment="Center"/><TextBox x:Name="First" Text="1" Width="72"/>
+        <TextBlock Text="结束帧  " VerticalAlignment="Center"/><TextBox x:Name="Last" Width="72"/>
+        <TextBlock Text="步长  " VerticalAlignment="Center"/><TextBox x:Name="Step" Text="1" Width="72"/>
+       </StackPanel>
+       <TextBlock Text="步长 1 表示每帧。按源帧号保存为 PNG，跳过同名文件。" Foreground="#BAC6D3" Margin="0,6"/>
+      </StackPanel>
+     </StackPanel>
+    </Border>
+    <TextBlock x:Name="TargetLabel" Text="保存位置" Margin="0,14,0,2"/>
+    <DockPanel><Button DockPanel.Dock="Right" Content="浏览…" Click="Browse"/><TextBox x:Name="Target"/></DockPanel>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+</Window>

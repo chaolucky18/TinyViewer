@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <Version>2.0.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\TinyViewer.Plugins\TinyViewer.Plugins.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <None Update="plugin.json;THIRD-PARTY-NOTICES.txt;安装说明.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

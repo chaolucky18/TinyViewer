@@ -2,8 +2,8 @@
   "manifestVersion": 1,
   "id": "tinyviewer.canvas-tools",
   "name": "画布视图辅助",
-  "version": "2.0.0",
-  "description": "提供纯视图旋转、水平/垂直翻转、重置变换以及像素取色器功能。",
+  "version": "2.1.0",
+  "description": "提供纯视图旋转翻转、像素取色器、像素测量、选区截图、高倍像素网格与构图辅助线功能。",
   "author": "TinyViewer",
   "kind": "canvas-tool",
   "mode": "dll",
@@ -17,42 +17,107 @@
       "label": "逆时针旋转 90°",
       "toolTip": "逆时针旋转 90°（仅视图）",
       "iconPathData": "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5",
-      "isToggle": false
+      "isToggle": false,
+      "showInToolbar": true
     },
     {
       "actionId": "rotate-cw",
       "label": "顺时针旋转 90°",
       "toolTip": "顺时针旋转 90°（仅视图）",
       "iconPathData": "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
-      "isToggle": false
+      "isToggle": false,
+      "showInToolbar": true
     },
     {
       "actionId": "flip-horizontal",
       "label": "水平翻转",
       "toolTip": "水平翻转（仅视图）",
       "iconPathData": "M12 3v18M8 7L3 12l5 5V7ZM16 7l5 5-5 5V7Z",
-      "isToggle": false
+      "isToggle": false,
+      "showInToolbar": true
     },
     {
       "actionId": "flip-vertical",
       "label": "垂直翻转",
       "toolTip": "垂直翻转（仅视图）",
       "iconPathData": "M3 12h18M7 8l5-5 5 5H7ZM7 16l5 5 5-5H7Z",
-      "isToggle": false
+      "isToggle": false,
+      "showInToolbar": true
     },
     {
       "actionId": "eyedropper",
       "label": "像素取色器",
       "toolTip": "像素取色器（左键复制 #RRGGBB，右键或 Esc 退出）",
       "iconPathData": "M19.5 4.5a2.1 2.1 0 0 0-3 0L13 8l-1.5-1.5L10 8l1.5 1.5L4 17v3h3l7.5-7.5L16 14l1.5-1.5L16 11l3.5-3.5a2.1 2.1 0 0 0 0-3Z",
-      "isToggle": true
+      "isToggle": true,
+      "showInToolbar": true
     },
     {
       "actionId": "reset-transform",
       "label": "重置视图变换",
       "toolTip": "重置旋转与翻转",
       "iconPathData": "M4 12a8 8 0 1 1 2.3 5.6M4 7v5h5",
-      "isToggle": false
+      "isToggle": false,
+      "showInToolbar": true
+    },
+    {
+      "actionId": "measure",
+      "label": "像素测量",
+      "toolTip": "测量两点原图像素距离、角度与矩形尺寸（Esc 退出）",
+      "iconPathData": "M3 17L17 3l4 4L7 21H3v-4ZM14 6l2 2M11 9l2 2M8 12l2 2",
+      "isToggle": true,
+      "showInToolbar": false
+    },
+    {
+      "actionId": "selection",
+      "label": "选区截图",
+      "toolTip": "框选图像区域进行原分辨率复制、另存、放大或提取主色（Esc 退出）",
+      "iconPathData": "M4 8V4h4M16 4h4v4M4 16v4h4M16 20h4v-4M9 4h6M9 20h6M4 9v6M20 9v6",
+      "isToggle": true,
+      "showInToolbar": false
+    },
+    {
+      "actionId": "pixel-grid",
+      "label": "像素网格",
+      "toolTip": "放大至每原图像素 ≥ 8 屏幕像素时显示精确像素网格",
+      "iconPathData": "M3 3h18v18H3ZM9 3v18M15 3v18M3 9h18M3 15h18",
+      "isToggle": true,
+      "showInToolbar": false
+    },
+    {
+      "actionId": "composition-guide",
+      "label": "构图辅助线",
+      "toolTip": "在图像内容边界内叠加构图参考线",
+      "iconPathData": "M3 3h18v18H3ZM12 3v18M3 12h18",
+      "isToggle": false,
+      "showInToolbar": false,
+      "children": [
+        {
+          "actionId": "guide-off",
+          "label": "关闭",
+          "isToggle": true,
+          "defaultChecked": true,
+          "showInToolbar": false
+        },
+        {
+          "actionId": "guide-thirds",
+          "label": "九宫格",
+          "isToggle": true,
+          "showInToolbar": false
+        },
+        {
+          "actionId": "guide-center",
+          "label": "中心线",
+          "isToggle": true,
+          "showInToolbar": false
+        },
+        {
+          "actionId": "guide-golden",
+          "label": "黄金分割线",
+          "isToggle": true,
+          "showInToolbar": false
+        }
+      ]
     }
   ]
 }

@@ -5,7 +5,7 @@
         InputMethod.IsInputMethodEnabled="False"
         Title="TinyViewer · 设置"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
-        WindowStartupLocation="CenterOwner" Width="720" Height="520"
+        WindowStartupLocation="CenterOwner" Width="760" Height="560"
         Language="zh-CN" FontFamily="Microsoft YaHei UI" FontSize="14"
         Background="{StaticResource DialogBrush}" Foreground="#F2F5FA" UseLayoutRounding="True">
     <Window.Resources>
@@ -316,6 +316,208 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="DarkComboBoxItem" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5"
+                                Padding="{TemplateBinding Padding}" Margin="2,1">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#343D4B"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2A3B4C"/>
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DarkComboBox" TargetType="ComboBox">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Background" Value="#171A20"/>
+            <Setter Property="BorderBrush" Value="#26FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="MinWidth" Value="190"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource DarkComboBoxItem}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="ToggleButton" Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Border" Background="#171A20" BorderBrush="#26FFFFFF"
+                                                BorderThickness="1" CornerRadius="6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="26"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Path Grid.Column="1" Data="M0,0 L4,4 L8,0" Stroke="{StaticResource MutedTextBrush}"
+                                                      StrokeThickness="1.5" StrokeLineJoin="Round" HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Border" Property="Background" Value="#20242D"/>
+                                                <Setter TargetName="Border" Property="BorderBrush" Value="#48FFFFFF"/>
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Border" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              Margin="10,0,28,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                            <Popup x:Name="Popup" Placement="Bottom" VerticalOffset="4"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True"
+                                   Focusable="False" PopupAnimation="{DynamicResource TinyViewer.MenuAnimation}">
+                                <Border MinWidth="{TemplateBinding ActualWidth}" MaxHeight="260"
+                                        Background="{StaticResource PopoverBrush}" BorderBrush="{StaticResource CardBorderBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="3">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity=".35"/>
+                                    </Border.Effect>
+                                    <ScrollViewer Style="{DynamicResource PaneScrollViewer}">
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DarkHexTextBox" TargetType="TextBox">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Background" Value="#171A20"/>
+            <Setter Property="BorderBrush" Value="#26FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="SelectionBrush" Value="#4075CAFF"/>
+            <Setter Property="FontFamily" Value="Consolas, Microsoft YaHei UI"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="MaxLength" Value="7"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DarkSlider" TargetType="Slider">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid VerticalAlignment="Center">
+                            <Border Height="4" CornerRadius="2" Background="#343A44" VerticalAlignment="Center"/>
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="4" CornerRadius="2,0,0,2" Background="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="4" Background="Transparent" VerticalAlignment="Center"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="14" Height="14">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Ellipse x:Name="Dot" Fill="White" Stroke="{StaticResource AccentBrush}" StrokeThickness="2"/>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Dot" Property="Fill" Value="#EBF7FF"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SettingSectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+
+        <Style x:Key="SettingSubLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
+        </Style>
     </Window.Resources>
 
     <Border BorderThickness="1" BorderBrush="#48505C" Background="{StaticResource DialogBrush}">
@@ -365,66 +567,133 @@
 
                 <!-- 左侧导航栏 -->
                 <Border Grid.Column="0" Background="#21252C" BorderThickness="0,0,1,0" BorderBrush="{StaticResource DividerBrush}"
-                        Padding="10,14">
-                    <StackPanel>
-                        <RadioButton x:Name="NavGeneralRadio" GroupName="SettingsNavGroup"
-                                     Style="{StaticResource NavItemRadio}" IsChecked="True"
-                                     Checked="NavSelectionChanged" AutomationProperties.Name="常规">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Data="M2,4 H14 M2,8 H14 M2,12 H14 M5,2.5 V5.5 M11,6.5 V9.5 M7,10.5 V13.5"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
-                                      StrokeThickness="1.3" Width="15" Height="15" Stretch="Uniform"
-                                      VerticalAlignment="Center" Margin="2,0,10,0"/>
-                                <TextBlock Text="常规" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </RadioButton>
-
-                        <RadioButton x:Name="NavShortcutsRadio" GroupName="SettingsNavGroup"
-                                     Style="{StaticResource NavItemRadio}"
-                                     Checked="NavSelectionChanged" AutomationProperties.Name="快捷键">
-                            <DockPanel LastChildFill="True">
-                                <Ellipse x:Name="ShortcutsConflictDot" DockPanel.Dock="Right" Width="7" Height="7"
-                                         Fill="#FFABA3" VerticalAlignment="Center" Margin="6,0,2,0"
-                                         Visibility="Collapsed" ToolTip="存在快捷键冲突"/>
+                        Padding="10,12">
+                    <ScrollViewer Style="{DynamicResource PaneScrollViewer}">
+                        <StackPanel>
+                            <RadioButton x:Name="NavGeneralRadio" GroupName="SettingsNavGroup"
+                                         Style="{StaticResource NavItemRadio}" IsChecked="True"
+                                         Checked="NavSelectionChanged" AutomationProperties.Name="常规">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Path Data="M1.5,4 H14.5 V12 H1.5 Z M4,6.5 H5.5 M7.2,6.5 H8.8 M10.5,6.5 H12 M4.5,9.5 H11.5"
+                                    <Path Data="M2,4 H14 M2,8 H14 M2,12 H14 M5,2.5 V5.5 M11,6.5 V9.5 M7,10.5 V13.5"
                                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
-                                          StrokeThickness="1.2" Width="15" Height="15" Stretch="Uniform"
+                                          StrokeThickness="1.3" Width="15" Height="15" Stretch="Uniform"
                                           VerticalAlignment="Center" Margin="2,0,10,0"/>
-                                    <TextBlock Text="快捷键" VerticalAlignment="Center"/>
+                                    <TextBlock Text="常规" VerticalAlignment="Center"/>
                                 </StackPanel>
-                            </DockPanel>
-                        </RadioButton>
+                            </RadioButton>
 
-                        <RadioButton x:Name="NavPluginsRadio" GroupName="SettingsNavGroup"
-                                     Style="{StaticResource NavItemRadio}"
-                                     Checked="NavSelectionChanged" AutomationProperties.Name="插件">
-                            <DockPanel LastChildFill="True">
-                                <Ellipse x:Name="PluginsFaultDot" DockPanel.Dock="Right" Width="7" Height="7"
-                                         Fill="#FFABA3" VerticalAlignment="Center" Margin="6,0,2,0"
-                                         Visibility="Collapsed" ToolTip="存在异常插件"/>
+                            <RadioButton x:Name="NavBrowseRadio" GroupName="SettingsNavGroup"
+                                         Style="{StaticResource NavItemRadio}"
+                                         Checked="NavSelectionChanged" AutomationProperties.Name="浏览">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Path Data="M2,2 H7 V7 H2 Z M9,2 H14 V7 H9 Z M2,9 H7 V14 H2 Z M9,9 H14 V14 H9 Z"
+                                    <Path Data="M2,3.5 H14 V12.5 H2 Z M2,10.5 L5.5,7 L8.5,10 L11,7.5 L14,10.5"
                                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
-                                          StrokeThickness="1.2" Width="14" Height="14" Stretch="Uniform"
+                                          StrokeThickness="1.3" Width="15" Height="15" Stretch="Uniform"
                                           VerticalAlignment="Center" Margin="2,0,10,0"/>
-                                    <TextBlock Text="插件" VerticalAlignment="Center"/>
+                                    <TextBlock Text="浏览" VerticalAlignment="Center"/>
                                 </StackPanel>
-                            </DockPanel>
-                        </RadioButton>
+                            </RadioButton>
 
-                        <RadioButton x:Name="NavAboutRadio" GroupName="SettingsNavGroup"
-                                     Style="{StaticResource NavItemRadio}"
-                                     Checked="NavSelectionChanged" AutomationProperties.Name="关于">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 Z M8,7 V11.5 M8,4.6 V5.2"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
-                                      StrokeThickness="1.3" Width="15" Height="15" Stretch="Uniform"
-                                      VerticalAlignment="Center" Margin="2,0,10,0"/>
-                                <TextBlock Text="关于" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </RadioButton>
-                    </StackPanel>
+                            <RadioButton x:Name="NavMouseRadio" GroupName="SettingsNavGroup"
+                                         Style="{StaticResource NavItemRadio}"
+                                         Checked="NavSelectionChanged" AutomationProperties.Name="鼠标">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="M4,5 A4,4 0 0 1 12,5 V11 A4,4 0 0 1 4,11 Z M8,3 V6.5"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                          StrokeThickness="1.3" Width="15" Height="15" Stretch="Uniform"
+                                          VerticalAlignment="Center" Margin="2,0,10,0"/>
+                                    <TextBlock Text="鼠标" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton x:Name="NavCanvasRadio" GroupName="SettingsNavGroup"
+                                         Style="{StaticResource NavItemRadio}"
+                                         Checked="NavSelectionChanged" AutomationProperties.Name="画布">
+                                <DockPanel LastChildFill="True">
+                                    <Ellipse x:Name="CanvasErrorDot" DockPanel.Dock="Right" Width="7" Height="7"
+                                             Fill="#FFABA3" VerticalAlignment="Center" Margin="6,0,2,0"
+                                             Visibility="Collapsed" ToolTip="存在无效颜色值"/>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="M2.5,2.5 H7.5 V7.5 H2.5 Z M8.5,8.5 H13.5 V13.5 H8.5 Z M8.5,2.5 H13.5 V7.5 H8.5 Z M2.5,8.5 H7.5 V13.5 H2.5 Z"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                              StrokeThickness="1.15" Width="14" Height="14" Stretch="Uniform"
+                                              VerticalAlignment="Center" Margin="2,0,10,0"/>
+                                        <TextBlock Text="画布" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </RadioButton>
+
+                            <RadioButton x:Name="NavWindowRadio" GroupName="SettingsNavGroup"
+                                         Style="{StaticResource NavItemRadio}"
+                                         Checked="NavSelectionChanged" AutomationProperties.Name="窗口">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="M2,3 H14 V13 H2 Z M2,6 H14"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                          StrokeThickness="1.3" Width="15" Height="15" Stretch="Uniform"
+                                          VerticalAlignment="Center" Margin="2,0,10,0"/>
+                                    <TextBlock Text="窗口" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton x:Name="NavFilesRadio" GroupName="SettingsNavGroup"
+                                         Style="{StaticResource NavItemRadio}"
+                                         Checked="NavSelectionChanged" AutomationProperties.Name="文件与删除">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="M2,4 H14 M4,4 L5,14 H11 L12,4 M6,4 V2 H10 V4"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                          StrokeThickness="1.3" Width="15" Height="15" Stretch="Uniform"
+                                          VerticalAlignment="Center" Margin="2,0,10,0"/>
+                                    <TextBlock Text="文件与删除" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton x:Name="NavShortcutsRadio" GroupName="SettingsNavGroup"
+                                         Style="{StaticResource NavItemRadio}"
+                                         Checked="NavSelectionChanged" AutomationProperties.Name="快捷键">
+                                <DockPanel LastChildFill="True">
+                                    <Ellipse x:Name="ShortcutsConflictDot" DockPanel.Dock="Right" Width="7" Height="7"
+                                             Fill="#FFABA3" VerticalAlignment="Center" Margin="6,0,2,0"
+                                             Visibility="Collapsed" ToolTip="存在快捷键冲突"/>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="M1.5,4 H14.5 V12 H1.5 Z M4,6.5 H5.5 M7.2,6.5 H8.8 M10.5,6.5 H12 M4.5,9.5 H11.5"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                              StrokeThickness="1.2" Width="15" Height="15" Stretch="Uniform"
+                                              VerticalAlignment="Center" Margin="2,0,10,0"/>
+                                        <TextBlock Text="快捷键" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </RadioButton>
+
+                            <RadioButton x:Name="NavPluginsRadio" GroupName="SettingsNavGroup"
+                                         Style="{StaticResource NavItemRadio}"
+                                         Checked="NavSelectionChanged" AutomationProperties.Name="插件">
+                                <DockPanel LastChildFill="True">
+                                    <Ellipse x:Name="PluginsFaultDot" DockPanel.Dock="Right" Width="7" Height="7"
+                                             Fill="#FFABA3" VerticalAlignment="Center" Margin="6,0,2,0"
+                                             Visibility="Collapsed" ToolTip="存在异常插件"/>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="M2,2 H7 V7 H2 Z M9,2 H14 V7 H9 Z M2,9 H7 V14 H2 Z M9,9 H14 V14 H9 Z"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                              StrokeThickness="1.2" Width="14" Height="14" Stretch="Uniform"
+                                              VerticalAlignment="Center" Margin="2,0,10,0"/>
+                                        <TextBlock Text="插件" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </RadioButton>
+
+                            <RadioButton x:Name="NavAboutRadio" GroupName="SettingsNavGroup"
+                                         Style="{StaticResource NavItemRadio}"
+                                         Checked="NavSelectionChanged" AutomationProperties.Name="关于">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 Z M8,7 V11.5 M8,4.6 V5.2"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                          StrokeThickness="1.3" Width="15" Height="15" Stretch="Uniform"
+                                          VerticalAlignment="Center" Margin="2,0,10,0"/>
+                                    <TextBlock Text="关于" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </RadioButton>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Border>
 
                 <!-- 右侧内容区 -->
@@ -567,12 +836,454 @@
                                         <TextBlock Text="切换上下张图片时的微移渐显效果" Foreground="{StaticResource MutedTextBrush}" FontSize="12"/>
                                     </StackPanel>
                                 </DockPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <TextBlock Text="透明背景棋盘格" VerticalAlignment="Center"/>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <RadioButton x:Name="DarkThemeRadio" Style="{StaticResource DarkRadioButton}" GroupName="Checkerboard"
-                                                     Content="深灰（默认）" Margin="0,0,16,0"/>
-                                        <RadioButton x:Name="LightThemeRadio" Style="{StaticResource DarkRadioButton}" GroupName="Checkerboard" Content="浅灰"/>
+                            </StackPanel>
+
+                            <!-- 页面 2：浏览（S01） -->
+                            <StackPanel x:Name="BrowsePage" Margin="0,16,0,10" Visibility="Collapsed">
+                                <TextBlock Text="查看方式" Style="{StaticResource SettingSectionTitle}"/>
+                                <DockPanel Margin="0,0,0,12">
+                                    <ComboBox x:Name="InitialOpenModeCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="打开图片模式">
+                                        <ComboBoxItem Content="适应窗口" Tag="FitWindow"/>
+                                        <ComboBoxItem Content="100% 原始尺寸" Tag="ActualSize"/>
+                                        <ComboBoxItem Content="适应宽度" Tag="FitWidth"/>
+                                        <ComboBoxItem Content="适应高度" Tag="FitHeight"/>
+                                        <ComboBoxItem Content="上次使用模式" Tag="LastUsed"/>
+                                    </ComboBox>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="打开图片模式"/>
+                                        <TextBlock Text="适应宽度时长图从顶部开始，适应高度时宽图从左侧开始" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <CheckBox x:Name="UpscaleSmallImagesSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="放大小图"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="放大小图"/>
+                                        <TextBlock Text="适应模式自动放大尺寸小于窗口的图片（手动放大不受限）" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <CheckBox x:Name="KeepViewOnNavigateSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="连续切图保留视图"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="连续切图保留视图"/>
+                                        <TextBlock Text="仅上一张/下一张切换时保留缩放比例与中心位置，主动打开按打开模式" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <CheckBox x:Name="LoopNavigationSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="首尾循环浏览"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="首尾循环浏览"/>
+                                        <TextBlock Text="关闭后在第一张或最后一张停止，不再循环跳转" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,12,0,12"/>
+                                <TextBlock Text="目录与恢复" Style="{StaticResource SettingSectionTitle}"/>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <ComboBox x:Name="SortByCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="目录排序方式">
+                                        <ComboBoxItem Content="文件名自然排序" Tag="NameNatural"/>
+                                        <ComboBoxItem Content="修改时间" Tag="ModifiedTime"/>
+                                        <ComboBoxItem Content="创建时间" Tag="CreatedTime"/>
+                                        <ComboBoxItem Content="文件大小" Tag="FileSize"/>
+                                        <ComboBoxItem Content="文件类型" Tag="FileType"/>
+                                    </ComboBox>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="目录排序方式"/>
+                                        <TextBlock Text="同值项按自然文件名与完整名称稳定区分" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <RadioButton x:Name="SortAscRadio" GroupName="SortOrderGroup" Style="{StaticResource DarkRadioButton}"
+                                                     Content="升序" Margin="0,0,18,0"/>
+                                        <RadioButton x:Name="SortDescRadio" GroupName="SortOrderGroup" Style="{StaticResource DarkRadioButton}"
+                                                     Content="降序"/>
+                                    </StackPanel>
+                                    <TextBlock Text="排序方向" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <CheckBox x:Name="IncludeHiddenFilesSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="显示隐藏图片"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="显示隐藏图片"/>
+                                        <TextBlock Text="目录浏览纳入隐藏属性图片，系统文件始终过滤" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <CheckBox x:Name="RememberLastImageSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="记住上次打开的图片"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="启动时记住上次图片"/>
+                                        <TextBlock Text="仅无外部文件请求时恢复；关闭后清除上次路径记录，不影响收藏" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+
+                            <!-- 页面 3：鼠标（S02） -->
+                            <StackPanel x:Name="MousePage" Margin="0,16,0,10" Visibility="Collapsed">
+                                <TextBlock Text="滚轮与按键" Style="{StaticResource SettingSectionTitle}"/>
+
+                                <DockPanel Margin="0,0,0,11">
+                                    <ComboBox x:Name="WheelActionCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="鼠标滚轮动作">
+                                        <ComboBoxItem Content="缩放图片" Tag="Zoom"/>
+                                        <ComboBoxItem Content="切换上下张" Tag="Navigate"/>
+                                        <ComboBoxItem Content="垂直滚动" Tag="ScrollVertical"/>
+                                        <ComboBoxItem Content="无操作" Tag="None"/>
+                                    </ComboBox>
+                                    <TextBlock Text="鼠标滚轮" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,11">
+                                    <ComboBox x:Name="CtrlWheelActionCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="Ctrl 加滚轮动作">
+                                        <ComboBoxItem Content="切换上下张" Tag="Navigate"/>
+                                        <ComboBoxItem Content="缩放图片" Tag="Zoom"/>
+                                        <ComboBoxItem Content="水平滚动" Tag="ScrollHorizontal"/>
+                                        <ComboBoxItem Content="无操作" Tag="None"/>
+                                    </ComboBox>
+                                    <TextBlock Text="Ctrl + 滚轮" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,11">
+                                    <ComboBox x:Name="DoubleClickActionCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="双击左键动作">
+                                        <ComboBoxItem Content="适应与放大切换" Tag="ToggleFitZoom"/>
+                                        <ComboBoxItem Content="切换全屏" Tag="ToggleFullscreen"/>
+                                        <ComboBoxItem Content="100% 原始尺寸" Tag="ActualSize"/>
+                                        <ComboBoxItem Content="关闭窗口" Tag="CloseWindow"/>
+                                        <ComboBoxItem Content="无操作" Tag="None"/>
+                                    </ComboBox>
+                                    <TextBlock Text="双击左键" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,11">
+                                    <ComboBox x:Name="MiddleClickActionCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="鼠标中键动作">
+                                        <ComboBoxItem Content="适应窗口" Tag="FitWindow"/>
+                                        <ComboBoxItem Content="切换全屏" Tag="ToggleFullscreen"/>
+                                        <ComboBoxItem Content="关闭窗口" Tag="CloseWindow"/>
+                                        <ComboBoxItem Content="打开/关闭详细信息" Tag="ToggleDetails"/>
+                                        <ComboBoxItem Content="无操作" Tag="None"/>
+                                    </ComboBox>
+                                    <TextBlock Text="鼠标中键" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,11">
+                                    <ComboBox x:Name="XButton1ActionCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="侧键 1 动作">
+                                        <ComboBoxItem Content="上一张" Tag="Previous"/>
+                                        <ComboBoxItem Content="下一张" Tag="Next"/>
+                                        <ComboBoxItem Content="无操作" Tag="None"/>
+                                    </ComboBox>
+                                    <TextBlock Text="侧键 1（后退键）" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <ComboBox x:Name="XButton2ActionCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="侧键 2 动作">
+                                        <ComboBoxItem Content="上一张" Tag="Previous"/>
+                                        <ComboBoxItem Content="下一张" Tag="Next"/>
+                                        <ComboBoxItem Content="无操作" Tag="None"/>
+                                    </ComboBox>
+                                    <TextBlock Text="侧键 2（前进键）" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,12,0,12"/>
+                                <TextBlock Text="缩放与手感" Style="{StaticResource SettingSectionTitle}"/>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Slider x:Name="ZoomStepSlider" Style="{StaticResource DarkSlider}" Width="146"
+                                                Minimum="5" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="True"
+                                                ValueChanged="ZoomStepSliderChanged" AutomationProperties.Name="每次缩放步长"/>
+                                        <TextBlock x:Name="ZoomStepValueText" Width="46" TextAlignment="Right"
+                                                   Foreground="{StaticResource AccentBrush}" FontFamily="Consolas, Microsoft YaHei UI"
+                                                   FontSize="13" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="缩放步长"/>
+                                        <TextBlock Text="每次标准滚轮缩放幅度（5%–50%）" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <ComboBox x:Name="ZoomAnchorCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="缩放中心">
+                                        <ComboBoxItem Content="鼠标位置" Tag="Cursor"/>
+                                        <ComboBoxItem Content="图片中心" Tag="ImageCenter"/>
+                                    </ComboBox>
+                                    <TextBlock Text="缩放中心" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <CheckBox x:Name="InvertWheelDirectionSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="反转滚轮方向"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="反转滚轮方向"/>
+                                        <TextBlock Text="反转滚轮缩放、切图与滚动方向" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <CheckBox x:Name="DragInertiaSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="拖动惯性"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="拖动惯性"/>
+                                        <TextBlock Text="松开鼠标后惯性滑行；关闭不影响其他界面动效" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+
+                            <!-- 页面 4：画布（S03） -->
+                            <StackPanel x:Name="CanvasPage" Margin="0,16,0,10" Visibility="Collapsed">
+                                <TextBlock Text="画布与透明背景" Style="{StaticResource SettingSectionTitle}"/>
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <ComboBox x:Name="CanvasBgPresetCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" SelectionChanged="CanvasColorOptionChanged"
+                                              AutomationProperties.Name="画布背景色">
+                                        <ComboBoxItem Content="深色（默认 #272B32）" Tag="DefaultDark"/>
+                                        <ComboBoxItem Content="更深（#121418）" Tag="Darker"/>
+                                        <ComboBoxItem Content="浅色（#E6E9EE）" Tag="Light"/>
+                                        <ComboBoxItem Content="纯黑（#000000）" Tag="Black"/>
+                                        <ComboBoxItem Content="纯白（#FFFFFF）" Tag="White"/>
+                                        <ComboBoxItem Content="自定义颜色" Tag="Custom"/>
+                                    </ComboBox>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="画布背景色"/>
+                                        <TextBlock Text="仅作用于看图画布区域，不改变全局深色主题" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel x:Name="CanvasBgCustomRow" Margin="0,0,0,12" Visibility="Collapsed">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border x:Name="CanvasBgSwatch" Width="28" Height="28" CornerRadius="6"
+                                                BorderBrush="#40FFFFFF" BorderThickness="1" Margin="0,0,8,0"/>
+                                        <TextBox x:Name="CanvasBgCustomTextBox" Style="{StaticResource DarkHexTextBox}"
+                                                 Width="112" TextChanged="CanvasColorTextChanged"
+                                                 AutomationProperties.Name="自定义画布背景色"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="自定义画布颜色（#RRGGBB）" FontSize="12.5" Foreground="{StaticResource SubTextBrush}"/>
+                                        <TextBlock x:Name="CanvasBgCustomErrorText" Foreground="#FFABA3" FontSize="11.5" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,10">
+                                    <ComboBox x:Name="TransparencyModeCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" SelectionChanged="CanvasColorOptionChanged"
+                                              AutomationProperties.Name="透明区域背景">
+                                        <ComboBoxItem Content="深色棋盘格" Tag="DarkCheckerboard"/>
+                                        <ComboBoxItem Content="浅色棋盘格" Tag="LightCheckerboard"/>
+                                        <ComboBoxItem Content="纯白" Tag="White"/>
+                                        <ComboBoxItem Content="纯黑" Tag="Black"/>
+                                        <ComboBoxItem Content="自定义纯色" Tag="CustomSolid"/>
+                                        <ComboBoxItem Content="跟随画布" Tag="FollowCanvas"/>
+                                    </ComboBox>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="透明区域背景"/>
+                                        <TextBlock Text="可在「快捷键」页绑定「切换透明背景」快速切换" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel x:Name="TransparencyCustomRow" Margin="0,0,0,12" Visibility="Collapsed">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border x:Name="TransparencySwatch" Width="28" Height="28" CornerRadius="6"
+                                                BorderBrush="#40FFFFFF" BorderThickness="1" Margin="0,0,8,0"/>
+                                        <TextBox x:Name="TransparencyCustomTextBox" Style="{StaticResource DarkHexTextBox}"
+                                                 Width="112" TextChanged="CanvasColorTextChanged"
+                                                 AutomationProperties.Name="自定义透明纯色"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="自定义透明纯色（#RRGGBB）" FontSize="12.5" Foreground="{StaticResource SubTextBrush}"/>
+                                        <TextBlock x:Name="TransparencyCustomErrorText" Foreground="#FFABA3" FontSize="11.5" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel x:Name="CheckerboardSizeRow" Margin="0,0,0,6">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Slider x:Name="CheckerboardSizeSlider" Style="{StaticResource DarkSlider}" Width="134"
+                                                Minimum="4" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                ValueChanged="CheckerboardSizeSliderChanged" AutomationProperties.Name="棋盘格大小"/>
+                                        <TextBlock x:Name="CheckerboardSizeValueText" Width="58" TextAlignment="Right"
+                                                   Foreground="{StaticResource AccentBrush}" FontFamily="Consolas, Microsoft YaHei UI"
+                                                   FontSize="12.5" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="棋盘格大小"/>
+                                        <TextBlock Text="棋盘格模式下单格尺寸（4–32 DIP）" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,12,0,12"/>
+                                <TextBlock Text="渲染与界面" Style="{StaticResource SettingSectionTitle}"/>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <ComboBox x:Name="ZoomInterpolationCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="放大插值方式">
+                                        <ComboBoxItem Content="自动（≥300% 最近邻）" Tag="Auto"/>
+                                        <ComboBoxItem Content="始终平滑" Tag="Smooth"/>
+                                        <ComboBoxItem Content="始终最近邻" Tag="NearestNeighbor"/>
+                                    </ComboBox>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="放大插值方式"/>
+                                        <TextBlock Text="仅影响画布显示效果，不影响图片导出" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <ComboBox x:Name="MaxZoomCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="最大缩放倍率">
+                                        <ComboBoxItem Content="800%" Tag="800"/>
+                                        <ComboBoxItem Content="1200%（默认）" Tag="1200"/>
+                                        <ComboBoxItem Content="1600%" Tag="1600"/>
+                                        <ComboBoxItem Content="3200%" Tag="3200"/>
+                                        <ComboBoxItem Content="6400%" Tag="6400"/>
+                                    </ComboBox>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="最大缩放倍率"/>
+                                        <TextBlock Text="调低上限后会立即将当前视图限制在新范围内" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <CheckBox x:Name="ShowToolbarSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="显示顶部工具栏"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="显示顶部工具栏"/>
+                                        <TextBlock Text="隐藏后可在画布右键「界面与窗口」中随时恢复" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <CheckBox x:Name="ShowStatusBarSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="显示底部状态栏"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="显示底部状态栏"/>
+                                        <TextBlock Text="隐藏后可在画布右键「界面与窗口」中随时恢复" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Slider x:Name="NoticeDurationSlider" Style="{StaticResource DarkSlider}" Width="134"
+                                                Minimum="500" Maximum="5000" TickFrequency="500" IsSnapToTickEnabled="True"
+                                                ValueChanged="NoticeDurationSliderChanged" AutomationProperties.Name="普通提示时长"/>
+                                        <TextBlock x:Name="NoticeDurationValueText" Width="58" TextAlignment="Right"
+                                                   Foreground="{StaticResource AccentBrush}" FontFamily="Consolas, Microsoft YaHei UI"
+                                                   FontSize="12.5" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="普通提示时长"/>
+                                        <TextBlock Text="仅作用于普通轻提示，错误、加载与删除保护计时保持不变" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+
+                            <!-- 页面 5：窗口（S05） -->
+                            <StackPanel x:Name="FilesPage" Margin="0,16,0,10" Visibility="Collapsed">
+                                <TextBlock Text="删除" Style="{StaticResource SettingSectionTitle}"/>
+                                <DockPanel Margin="0,0,0,14"><ComboBox x:Name="AfterTarget" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}" Width="196" MaxDropDownHeight="245"><ComboBoxItem Content="优先下一张"/><ComboBoxItem Content="优先上一张"/></ComboBox><TextBlock Text="删除后定位" VerticalAlignment="Center"/></DockPanel>
+                                <DockPanel Margin="0,0,0,14"><ComboBox x:Name="AfterLast" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}" Width="196" MaxDropDownHeight="245"><ComboBoxItem Content="返回空窗口"/><ComboBoxItem Content="关闭窗口"/></ComboBox><TextBlock Text="删除目录中最后一张" VerticalAlignment="Center"/></DockPanel>
+                                <DockPanel Margin="0,0,0,14"><CheckBox x:Name="Recycle" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"/><TextBlock Text="移至回收站前确认" VerticalAlignment="Center"/></DockPanel>
+                                <TextBlock Text="永久删除始终需要单独确认" Style="{StaticResource SettingSubLabel}" Margin="0,0,0,14"/>
+                                <DockPanel Margin="0,0,0,14"><CheckBox x:Name="ExpandErrors" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"/><TextBlock Text="默认展开删除失败详情" VerticalAlignment="Center"/></DockPanel>
+                                <TextBlock Text="浏览记录" Style="{StaticResource SettingSectionTitle}"/>
+                                <DockPanel Margin="0,0,0,14"><CheckBox x:Name="Recent" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"/><TextBlock Text="记录最近打开的图片" VerticalAlignment="Center"/></DockPanel>
+                                <DockPanel Margin="0,0,0,14"><ComboBox x:Name="Limit" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}" Width="196" MaxDropDownHeight="245"></ComboBox><TextBlock Text="保留条数（5–100）" VerticalAlignment="Center"/></DockPanel>
+                                <Button x:Name="ClearHistory" Content="清除浏览记录" Style="{StaticResource CompactDialogButton}" HorizontalAlignment="Left" Click="ClearHistoryClicked"/>
+                                <TextBlock Text="保存时清空上次图片和最近打开，保留收藏" Style="{StaticResource SettingSubLabel}"/>
+                            </StackPanel>
+                            <StackPanel x:Name="WindowPage" Margin="0,16,0,10" Visibility="Collapsed">
+                                <TextBlock Text="启动与多开" Style="{StaticResource SettingSectionTitle}"/>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <ComboBox x:Name="WindowStartupModeCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="窗口启动状态">
+                                        <ComboBoxItem Content="记住上次窗口位置" Tag="RememberLast"/>
+                                        <ComboBoxItem Content="始终居中" Tag="AlwaysCenter"/>
+                                        <ComboBoxItem Content="始终最大化" Tag="AlwaysMaximize"/>
+                                        <ComboBoxItem Content="按图片尺寸调整" Tag="FitToImage"/>
+                                    </ComboBox>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="启动状态"/>
+                                        <TextBlock Text="窗口尺寸自动受工作区约束，确保标题栏始终可达" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <CheckBox x:Name="SingleInstanceSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="单实例运行"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="单实例运行"/>
+                                            <Border Background="#2A3B4C" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="下次启动生效" FontSize="11" Foreground="{StaticResource AccentBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="开启后外部打开图片将转交当前窗口；关闭后允许多窗口并存" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <CheckBox x:Name="AlwaysOnTopSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="窗口始终置顶"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="始终置顶"/>
+                                        <TextBlock Text="仅保持主窗口位于其他窗口之上" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <CheckBox x:Name="RememberDetailsPanelSwitch" DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}"
+                                              VerticalAlignment="Center" AutomationProperties.Name="记住详情面板展开状态"/>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="记住详细信息面板展开状态"/>
+                                        <TextBlock Text="下次启动时恢复上次的详细信息栏展开/收起状态" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,12,0,12"/>
+                                <TextBlock Text="按键与标题栏" Style="{StaticResource SettingSectionTitle}"/>
+
+                                <DockPanel Margin="0,0,0,12">
+                                    <ComboBox x:Name="EscapeBehaviorCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="Esc 键默认行为">
+                                        <ComboBoxItem Content="仅退出当前模式" Tag="ExitModeOnly"/>
+                                        <ComboBoxItem Content="关闭当前图片" Tag="CloseImage"/>
+                                        <ComboBoxItem Content="关闭窗口" Tag="CloseWindow"/>
+                                        <ComboBoxItem Content="无操作" Tag="None"/>
+                                    </ComboBox>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="Esc 键默认行为"/>
+                                        <TextBlock Text="依次退出菜单/弹窗、画布工具和全屏后，无模式时执行此操作" Style="{StaticResource SettingSubLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <ComboBox x:Name="TitleBarFormatCombo" DockPanel.Dock="Right" Style="{StaticResource DarkComboBox}"
+                                              Width="196" VerticalAlignment="Center" AutomationProperties.Name="标题栏格式">
+                                        <ComboBoxItem Content="文件名 - TinyViewer" Tag="FileNameAndApp"/>
+                                        <ComboBoxItem Content="仅文件名" Tag="FileNameOnly"/>
+                                        <ComboBoxItem Content="完整路径" Tag="FullPath"/>
+                                        <ComboBoxItem Content="文件名与尺寸" Tag="FileNameAndDimensions"/>
+                                        <ComboBoxItem Content="隐藏标题文字" Tag="Hidden"/>
+                                    </ComboBox>
+                                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="标题栏显示格式"/>
+                                        <TextBlock Text="隐藏标题文字时仍保留辅助功能无障碍名称" Style="{StaticResource SettingSubLabel}"/>
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>

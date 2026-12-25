@@ -27,14 +27,21 @@ namespace TinyViewer
         private const double InertiaMaxSpeed = 4500.0;
         private const double RapidSwitchSkipMs = 120.0;
         private const double PixelCrispZoomThreshold = 3.0;
+        private const double WheelNavigateResetMs = 350.0;
+        private const double WheelScrollStepDip = 96.0;
 
-        private static readonly DrawingBrush DarkCheckerboard = MakeCheckerboard(
-            Color.FromRgb(0x2A, 0x2E, 0x37),
-            Color.FromRgb(0x21, 0x25, 0x2C));
-        private static readonly DrawingBrush LightCheckerboard = MakeCheckerboard(
-            Color.FromRgb(233, 233, 233),
-            Color.FromRgb(197, 197, 197));
+        private static readonly Color DarkCheckerLight = Color.FromRgb(0x2A, 0x2E, 0x37);
+        private static readonly Color DarkCheckerDark = Color.FromRgb(0x21, 0x25, 0x2C);
+        private static readonly Color LightCheckerLight = Color.FromRgb(233, 233, 233);
+        private static readonly Color LightCheckerDark = Color.FromRgb(197, 197, 197);
         private static readonly SolidColorBrush ImageBorderBrush = FreezeBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
+
+        internal readonly struct PreservedViewState(double zoom, double normalizedCenterX, double normalizedCenterY)
+        {
+            internal readonly double Zoom = zoom;
+            internal readonly double NormalizedCenterX = normalizedCenterX;
+            internal readonly double NormalizedCenterY = normalizedCenterY;
+        }
 
         private readonly struct PointerSample(long timestamp, Point position)
         {
@@ -46,6 +53,18 @@ namespace TinyViewer
         private BitmapSource activeFrame;
         private ViewTransformState viewTransform = ViewTransformState.Identity;
         private CheckerboardTheme checkerboardTheme = CheckerboardTheme.Dark;
+        private TransparencyBackgroundMode transparencyMode = TransparencyBackgroundMode.DarkCheckerboard;
+        private Color transparencyCustomColor = Color.FromRgb(0x27, 0x2B, 0x32);
+        private Brush canvasBackgroundBrush = FreezeBrush(Color.FromRgb(0x27, 0x2B, 0x32));
+        private int checkerboardCellSizeDip = 12;
+        private Brush cachedTransparencyBrush;
+        private ZoomInterpolationMode zoomInterpolation = ZoomInterpolationMode.Auto;
+        private int maxZoomPercent = 1200;
+        private bool upscaleSmallImages;
+        private bool dragInertiaEnabled = true;
+        private OpenViewMode? pendingDeferredOpenMode;
+        private int wheelNavigateAccumulator;
+        private long lastWheelNavigateTimestamp;
         private bool fit = true;
         private double zoom = 1;
         private Vector offset;
@@ -101,18 +120,194 @@ namespace TinyViewer
 
         internal event Action ViewChanged;
         internal event Action UserZoomChanged;
+        internal event Action<ViewTransformState> ViewTransformChanged;
         internal event Action<Point> PointerToolMouseMove;
         internal event Func<Point, bool> PointerToolMouseLeftDown;
+        internal event Func<Point, bool> PointerToolMouseLeftUp;
         internal event Action PointerToolMouseLeave;
+        internal event Action PointerToolLostCapture;
         internal event Func<bool> PointerToolRightClickCancel;
+        internal event Action<int> MouseNavigateRequested;
+        internal event Action ToggleFullscreenRequested;
+        internal event Action CloseWindowRequested;
+        internal event Action ToggleDetailsRequested;
+        internal event Action<OpenViewMode> ViewModeActivated;
+
+        internal Func<bool> CanHandleCanvasGestures { get; set; }
+        internal MouseWheelAction WheelAction { get; set; } = MouseWheelAction.Zoom;
+        internal MouseCtrlWheelAction CtrlWheelAction { get; set; } = MouseCtrlWheelAction.Navigate;
+        internal MouseDoubleClickAction DoubleClickAction { get; set; } = MouseDoubleClickAction.ToggleFitZoom;
+        internal MouseMiddleClickAction MiddleClickAction { get; set; } = MouseMiddleClickAction.FitWindow;
+        internal MouseSideButtonAction XButton1Action { get; set; } = MouseSideButtonAction.Previous;
+        internal MouseSideButtonAction XButton2Action { get; set; } = MouseSideButtonAction.Next;
+        internal int ZoomStepPercent { get; set; } = 15;
+        internal ZoomAnchorMode ZoomAnchor { get; set; } = ZoomAnchorMode.Cursor;
+        internal bool InvertWheelDirection { get; set; }
+
+        internal bool DragInertiaEnabled
+        {
+            get => dragInertiaEnabled;
+            set
+            {
+                if (dragInertiaEnabled != value)
+                {
+                    dragInertiaEnabled = value;
+                    if (!value)
+                    {
+                        StopInertia();
+                        EnsureFrameLoop();
+                    }
+                }
+            }
+        }
+
+        internal bool UpscaleSmallImages
+        {
+            get => upscaleSmallImages;
+            set
+            {
+                if (upscaleSmallImages != value)
+                {
+                    upscaleSmallImages = value;
+                    if (image != null && fit)
+                    {
+                        UpdateView(snapVisualZoom: true);
+                    }
+                }
+            }
+        }
+
+        internal double MaxZoom => maxZoomPercent / 100.0;
+
+        internal int MaxZoomPercent
+        {
+            get => maxZoomPercent;
+            set
+            {
+                int normalized = AppSettings.IsValidMaxZoomPercent(value) ? value : 1200;
+                if (maxZoomPercent != normalized)
+                {
+                    maxZoomPercent = normalized;
+                    if (image != null)
+                    {
+                        double cap = MaxZoom;
+                        if (!fit && zoom > cap)
+                        {
+                            zoom = cap;
+                            UpdateView(snapVisualZoom: true);
+                        }
+                        else if (fit && upscaleSmallImages)
+                        {
+                            UpdateView(snapVisualZoom: true);
+                        }
+                    }
+                }
+            }
+        }
+
+        internal ZoomInterpolationMode ZoomInterpolation
+        {
+            get => zoomInterpolation;
+            set
+            {
+                if (zoomInterpolation != value)
+                {
+                    zoomInterpolation = value;
+                    SyncBitmapScalingMode(CurrentVisualZoom);
+                    InvalidateVisual();
+                }
+            }
+        }
+
+        internal TransparencyBackgroundMode TransparencyMode
+        {
+            get => transparencyMode;
+            set
+            {
+                if (transparencyMode != value)
+                {
+                    transparencyMode = value;
+                    if (value == TransparencyBackgroundMode.LightCheckerboard)
+                    {
+                        checkerboardTheme = CheckerboardTheme.Light;
+                    }
+                    else if (value == TransparencyBackgroundMode.DarkCheckerboard)
+                    {
+                        checkerboardTheme = CheckerboardTheme.Dark;
+                    }
+                    cachedTransparencyBrush = null;
+                    InvalidateVisual();
+                }
+            }
+        }
+
+        internal Color TransparencyCustomColor
+        {
+            get => transparencyCustomColor;
+            set
+            {
+                if (transparencyCustomColor != value)
+                {
+                    transparencyCustomColor = value;
+                    if (transparencyMode == TransparencyBackgroundMode.CustomSolid)
+                    {
+                        cachedTransparencyBrush = null;
+                        InvalidateVisual();
+                    }
+                }
+            }
+        }
+
+        internal Brush CanvasBackgroundBrush
+        {
+            get => canvasBackgroundBrush;
+            set
+            {
+                Brush next = value ?? FreezeBrush(Color.FromRgb(0x27, 0x2B, 0x32));
+                if (!ReferenceEquals(canvasBackgroundBrush, next))
+                {
+                    canvasBackgroundBrush = next;
+                    if (transparencyMode == TransparencyBackgroundMode.FollowCanvas)
+                    {
+                        cachedTransparencyBrush = null;
+                        InvalidateVisual();
+                    }
+                }
+            }
+        }
+
+        internal int CheckerboardCellSizeDip
+        {
+            get => checkerboardCellSizeDip;
+            set
+            {
+                int clamped = value is >= 4 and <= 32 ? value : 12;
+                if (checkerboardCellSizeDip != clamped)
+                {
+                    checkerboardCellSizeDip = clamped;
+                    if (transparencyMode is TransparencyBackgroundMode.DarkCheckerboard or TransparencyBackgroundMode.LightCheckerboard)
+                    {
+                        cachedTransparencyBrush = null;
+                        InvalidateVisual();
+                    }
+                }
+            }
+        }
+
+        internal void ResetWheelAccumulator() => wheelNavigateAccumulator = 0;
 
         internal StaticImage CurrentImage => image;
         internal BitmapSource ActiveFrame => activeFrame;
         internal ViewTransformState ViewTransform => viewTransform;
         internal bool HasActivePointerTool => pointerToolActive;
+        internal bool IsPointerToolMouseCaptured => pointerToolActive && IsMouseCaptured;
+        internal int DisplayPixelWidth => DisplayWidth;
+        internal int DisplayPixelHeight => DisplayHeight;
+        internal bool IsFullResolutionLoaded => image != null && image.DecodedWidth >= image.Width && image.DecodedHeight >= image.Height;
         internal double Zoom => fit ? FitZoom : zoom;
         internal bool IsFit => fit;
         internal bool IsAnimating => frameLoopAttached;
+        internal bool IsNearestNeighborScaling => isNearestNeighbor;
         internal double DpiScale => VisualTreeHelper.GetDpi(this).DpiScaleX;
         internal Size PreviewSize => new Size(
             Math.Round(Math.Max(1, ActualWidth - 40) * DpiScale),
@@ -123,11 +318,9 @@ namespace TinyViewer
             get => checkerboardTheme;
             set
             {
-                if (checkerboardTheme != value)
-                {
-                    checkerboardTheme = value;
-                    InvalidateVisual();
-                }
+                TransparencyMode = value == CheckerboardTheme.Light
+                    ? TransparencyBackgroundMode.LightCheckerboard
+                    : TransparencyBackgroundMode.DarkCheckerboard;
             }
         }
 
@@ -155,8 +348,17 @@ namespace TinyViewer
             }
         }
 
-        private DrawingBrush ActiveCheckerboard =>
-            checkerboardTheme == CheckerboardTheme.Light ? LightCheckerboard : DarkCheckerboard;
+        private Brush ActiveTransparencyBrush => cachedTransparencyBrush ??= BuildTransparencyBrush();
+
+        private Brush BuildTransparencyBrush() => transparencyMode switch
+        {
+            TransparencyBackgroundMode.LightCheckerboard => MakeCheckerboard(LightCheckerLight, LightCheckerDark, checkerboardCellSizeDip),
+            TransparencyBackgroundMode.White => Brushes.White,
+            TransparencyBackgroundMode.Black => Brushes.Black,
+            TransparencyBackgroundMode.CustomSolid => FreezeBrush(transparencyCustomColor),
+            TransparencyBackgroundMode.FollowCanvas => canvasBackgroundBrush,
+            _ => MakeCheckerboard(DarkCheckerLight, DarkCheckerDark, checkerboardCellSizeDip)
+        };
 
         private bool CanAnimate => Motion.IsEnabled && IsLoaded;
 
@@ -172,22 +374,44 @@ namespace TinyViewer
         private int DisplayWidth => image == null ? 0 : ((viewTransform.QuarterTurns & 1) == 1 ? image.Height : image.Width);
         private int DisplayHeight => image == null ? 0 : ((viewTransform.QuarterTurns & 1) == 1 ? image.Width : image.Height);
 
-        private double FitZoom => image == null || DisplayWidth <= 0 || DisplayHeight <= 0 ? 1 : Math.Min(1,
-            Math.Min(PreviewSize.Width / DisplayWidth, PreviewSize.Height / DisplayHeight));
-
-        internal void RequestNavigationCrossfade(int direction = 0)
+        private double FitZoom
         {
-            pendingNavigationCrossfade = true;
-            pendingNavigationDirection = Math.Sign(direction);
+            get
+            {
+                if (image == null || DisplayWidth <= 0 || DisplayHeight <= 0) return 1;
+                double rawFit = Math.Min(PreviewSize.Width / DisplayWidth, PreviewSize.Height / DisplayHeight);
+                return upscaleSmallImages ? Math.Min(MaxZoom, rawFit) : Math.Min(1.0, rawFit);
+            }
         }
 
-        internal void SetImage(StaticImage next, bool reset)
+        internal bool TryCapturePreservedView(out PreservedViewState state)
+        {
+            state = default;
+            if (image == null || DisplayWidth <= 0 || DisplayHeight <= 0)
+            {
+                return false;
+            }
+            Rect bounds = ImageBounds();
+            double u = bounds.Width > 0 ? Math.Max(0.0, Math.Min(1.0, 0.5 - offset.X / bounds.Width)) : 0.5;
+            double v = bounds.Height > 0 ? Math.Max(0.0, Math.Min(1.0, 0.5 - offset.Y / bounds.Height)) : 0.5;
+            state = new PreservedViewState(Zoom, u, v);
+            return true;
+        }
+
+        internal void SetImage(StaticImage next, bool reset) =>
+            SetImageCore(next, reset, OpenViewMode.FitWindow, preservedView: null);
+
+        internal void SetImageWithView(StaticImage next, OpenViewMode openMode, PreservedViewState? preservedView = null) =>
+            SetImageCore(next, reset: true, openMode, preservedView);
+
+        private void SetImageCore(StaticImage next, bool reset, OpenViewMode openMode, PreservedViewState? preservedView)
         {
             bool allowCrossfade = pendingNavigationCrossfade;
             int navDirection = pendingNavigationDirection;
             pendingNavigationCrossfade = false;
             pendingNavigationDirection = 0;
 
+            bool transformWasNonIdentity = false;
             if (reset)
             {
                 long now = Stopwatch.GetTimestamp();
@@ -254,7 +478,9 @@ namespace TinyViewer
                 {
                     ReleaseMouseCapture();
                 }
+                transformWasNonIdentity = !viewTransform.IsIdentity;
                 viewTransform = ViewTransformState.Identity;
+                pendingDeferredOpenMode = null;
                 fit = true;
                 zoom = 1;
                 offset = default;
@@ -266,8 +492,119 @@ namespace TinyViewer
 
             image = next;
             activeFrame = next?.Animation?.ShowFirstFrame() ?? next?.Bitmap;
+
+            if (reset && image != null)
+            {
+                if (preservedView.HasValue)
+                {
+                    ApplyPreservedViewCore(preservedView.Value);
+                }
+                else
+                {
+                    ApplyOpenModeCore(openMode);
+                }
+            }
+
             UpdateView(snapVisualZoom: reset || !zoomAnimating);
             EnsureFrameLoop();
+            if (transformWasNonIdentity)
+            {
+                ViewTransformChanged?.Invoke(viewTransform);
+            }
+        }
+
+        internal void RequestNavigationCrossfade(int direction = 0)
+        {
+            pendingNavigationCrossfade = true;
+            pendingNavigationDirection = Math.Sign(direction);
+        }
+
+        private void ApplyOpenModeCore(OpenViewMode mode)
+        {
+            if (mode == OpenViewMode.LastUsed)
+            {
+                mode = OpenViewMode.FitWindow;
+            }
+            if (image == null || DisplayWidth <= 0 || DisplayHeight <= 0)
+            {
+                fit = true;
+                zoom = 1;
+                offset = default;
+                pendingDeferredOpenMode = null;
+                return;
+            }
+            if (mode is OpenViewMode.FitWidth or OpenViewMode.FitHeight && (ActualWidth <= 1 || ActualHeight <= 1))
+            {
+                pendingDeferredOpenMode = mode;
+                fit = true;
+                zoom = 1;
+                offset = default;
+                return;
+            }
+
+            pendingDeferredOpenMode = null;
+            switch (mode)
+            {
+                case OpenViewMode.ActualSize:
+                    fit = false;
+                    zoom = Math.Min(MaxZoom, 1.0);
+                    offset = default;
+                    break;
+
+                case OpenViewMode.FitWidth:
+                {
+                    double rawW = PreviewSize.Width / DisplayWidth;
+                    double target = upscaleSmallImages ? Math.Min(MaxZoom, rawW) : Math.Min(1.0, rawW);
+                    fit = false;
+                    zoom = Math.Max(Math.Min(0.05, FitZoom), Math.Min(MaxZoom, target));
+                    offset = default;
+                    Rect bounds = ImageBounds();
+                    double maxY = Math.Max(0, bounds.Height - ActualHeight) / 2.0;
+                    offset = new Vector(0, maxY);
+                    break;
+                }
+
+                case OpenViewMode.FitHeight:
+                {
+                    double rawH = PreviewSize.Height / DisplayHeight;
+                    double target = upscaleSmallImages ? Math.Min(MaxZoom, rawH) : Math.Min(1.0, rawH);
+                    fit = false;
+                    zoom = Math.Max(Math.Min(0.05, FitZoom), Math.Min(MaxZoom, target));
+                    offset = default;
+                    Rect bounds = ImageBounds();
+                    double maxX = Math.Max(0, bounds.Width - ActualWidth) / 2.0;
+                    offset = new Vector(maxX, 0);
+                    break;
+                }
+
+                default: // FitWindow
+                    fit = true;
+                    zoom = 1;
+                    offset = default;
+                    break;
+            }
+        }
+
+        private void ApplyPreservedViewCore(PreservedViewState preserved)
+        {
+            pendingDeferredOpenMode = null;
+            if (image == null || DisplayWidth <= 0 || DisplayHeight <= 0)
+            {
+                fit = true;
+                zoom = 1;
+                offset = default;
+                return;
+            }
+            fit = false;
+            double minZ = Math.Min(0.05, FitZoom);
+            zoom = Math.Max(minZ, Math.Min(MaxZoom, preserved.Zoom));
+            double dpi = Math.Max(0.5, DpiScale);
+            double widthDip = Math.Max(1.0, Math.Round(DisplayWidth * zoom)) / dpi;
+            double heightDip = Math.Max(1.0, Math.Round(DisplayHeight * zoom)) / dpi;
+            offset = new Vector(
+                (0.5 - preserved.NormalizedCenterX) * widthDip,
+                (0.5 - preserved.NormalizedCenterY) * heightDip);
+            ClampLogicalOffset();
         }
 
         internal void UpdateFrame(BitmapSource frame)
@@ -284,11 +621,12 @@ namespace TinyViewer
         {
             StopInertia();
             ClearCrossfade();
+            pendingDeferredOpenMode = null;
             double startZoom = CurrentVisualZoom;
             Vector startOffset = CurrentVisualOffset;
 
             fit = fitWindow;
-            zoom = 1;
+            zoom = fitWindow ? 1 : Math.Min(MaxZoom, 1.0);
             offset = default;
             ClampLogicalOffset();
 
@@ -296,6 +634,7 @@ namespace TinyViewer
             UpdateView(snapVisualZoom: !zoomAnimating);
             if (image != null)
             {
+                ViewModeActivated?.Invoke(fitWindow ? OpenViewMode.FitWindow : OpenViewMode.ActualSize);
                 UserZoomChanged?.Invoke();
             }
         }
@@ -304,11 +643,12 @@ namespace TinyViewer
         {
             StopInertia();
             ClearCrossfade();
+            pendingDeferredOpenMode = null;
             double startZoom = CurrentVisualZoom;
             Vector startOffset = CurrentVisualOffset;
 
             fit = false;
-            zoom = Math.Max(Math.Min(0.05, FitZoom), Math.Min(12, targetZoom));
+            zoom = Math.Max(Math.Min(0.05, FitZoom), Math.Min(MaxZoom, targetZoom));
             offset = panOffset;
             ClampLogicalOffset();
 
@@ -347,9 +687,43 @@ namespace TinyViewer
                 ClearTransformAnimation();
                 UpdateView(snapVisualZoom: true);
             }
+            ViewTransformChanged?.Invoke(viewTransform);
         }
 
         internal void ResetViewTransform() => SetViewTransform(ViewTransformState.Identity);
+
+        internal void ZoomToDisplayRect(Rect displayPixelRect)
+        {
+            if (image == null || DisplayWidth <= 0 || DisplayHeight <= 0 || displayPixelRect.IsEmpty)
+            {
+                return;
+            }
+
+            double left = Math.Max(0.0, Math.Min(DisplayWidth, displayPixelRect.Left));
+            double top = Math.Max(0.0, Math.Min(DisplayHeight, displayPixelRect.Top));
+            double right = Math.Max(0.0, Math.Min(DisplayWidth, displayPixelRect.Right));
+            double bottom = Math.Max(0.0, Math.Min(DisplayHeight, displayPixelRect.Bottom));
+            double w = right - left;
+            double h = bottom - top;
+            if (w <= 0 || h <= 0)
+            {
+                return;
+            }
+
+            Size viewportPixels = PreviewSize;
+            double minZoom = Math.Min(0.05, FitZoom);
+            double targetZoom = Math.Min(viewportPixels.Width / w, viewportPixels.Height / h);
+            targetZoom = Math.Max(minZoom, Math.Min(MaxZoom, targetZoom));
+
+            double dpi = Math.Max(0.5, DpiScale);
+            double centerX = (left + right) * 0.5;
+            double centerY = (top + bottom) * 0.5;
+            Vector targetOffset = new Vector(
+                -((centerX - DisplayWidth * 0.5) * targetZoom / dpi),
+                -((centerY - DisplayHeight * 0.5) * targetZoom / dpi));
+
+            SetZoomAndOffset(targetZoom, targetOffset);
+        }
 
         internal void SetPointerToolMode(bool active, Cursor cursor = null)
         {
@@ -363,57 +737,93 @@ namespace TinyViewer
                 }
                 SnapAllAnimations(invalidate: true);
             }
+            else if (IsMouseCaptured)
+            {
+                ReleaseMouseCapture();
+            }
             Cursor = active ? pointerToolCursor : (IsMouseCaptured ? Cursors.SizeAll : null);
         }
 
-        internal static Matrix ExifOrientationMatrix(int orientation) => orientation switch
+        internal bool TryCapturePointerToolMouse()
         {
-            2 => new Matrix(-1, 0, 0, 1, 1, 0),
-            3 => new Matrix(-1, 0, 0, -1, 1, 1),
-            4 => new Matrix(1, 0, 0, -1, 0, 1),
-            5 => new Matrix(0, 1, 1, 0, 0, 0),
-            6 => new Matrix(0, 1, -1, 0, 1, 0),
-            7 => new Matrix(0, -1, -1, 0, 1, 1),
-            8 => new Matrix(0, -1, 1, 0, 0, 1),
-            _ => Matrix.Identity
-        };
-
-        internal static Matrix UserTransformMatrix(ViewTransformState state)
-        {
-            Matrix m = Matrix.Identity;
-            if (state.FlipHorizontal)
+            if (!pointerToolActive)
             {
-                m.Append(new Matrix(-1, 0, 0, 1, 1, 0));
+                return false;
             }
-            if (state.FlipVertical)
-            {
-                m.Append(new Matrix(1, 0, 0, -1, 0, 1));
-            }
-            Matrix rot = state.QuarterTurns switch
-            {
-                1 => new Matrix(0, 1, -1, 0, 1, 0),
-                2 => new Matrix(-1, 0, 0, -1, 1, 1),
-                3 => new Matrix(0, -1, 1, 0, 0, 1),
-                _ => Matrix.Identity
-            };
-            if (!rot.IsIdentity)
-            {
-                m.Append(rot);
-            }
-            return m;
+            return IsMouseCaptured || CaptureMouse();
         }
+
+        internal void ReleasePointerToolMouseCapture()
+        {
+            if (IsMouseCaptured)
+            {
+                ReleaseMouseCapture();
+            }
+        }
+
+        internal static Matrix ExifOrientationMatrix(int orientation) =>
+            OrientationTransformMath.ExifOrientationMatrix(orientation);
+
+        internal static Matrix UserTransformMatrix(ViewTransformState state) =>
+            OrientationTransformMath.UserTransformMatrix(state);
 
         internal Matrix ComputeRenderMatrix(Rect destination)
         {
-            Matrix m = ExifOrientationMatrix(image?.Orientation ?? 1);
-            Matrix user = UserTransformMatrix(viewTransform);
-            if (!user.IsIdentity)
-            {
-                m.Append(user);
-            }
+            Matrix m = OrientationTransformMath.CombinedOrientationMatrix(image?.Orientation ?? 1, viewTransform);
             m.Scale(destination.Width, destination.Height);
             m.Translate(destination.X, destination.Y);
             return m;
+        }
+
+        internal bool TryMapViewportToDisplayPixel(Point viewportPoint, out Point displayPixelPoint, bool clampToImage = false)
+        {
+            displayPixelPoint = default;
+            if (image == null || activeFrame == null || DisplayWidth <= 0 || DisplayHeight <= 0)
+            {
+                return false;
+            }
+            return OrientationTransformMath.TryMapViewportDipToDisplayPixel(
+                viewportPoint, ImageBounds(), DisplayWidth, DisplayHeight, out displayPixelPoint, clampToImage);
+        }
+
+        internal bool TryMapDisplayPixelToViewport(Point displayPixelPoint, out Point viewportPoint)
+        {
+            viewportPoint = default;
+            if (image == null || activeFrame == null || DisplayWidth <= 0 || DisplayHeight <= 0)
+            {
+                return false;
+            }
+            return OrientationTransformMath.TryMapDisplayPixelToViewportDip(
+                displayPixelPoint, ImageBounds(), DisplayWidth, DisplayHeight, out viewportPoint);
+        }
+
+        internal bool TryMapViewportToDisplayPixelIndex(Point viewportPoint, out int displayX, out int displayY)
+        {
+            displayX = 0;
+            displayY = 0;
+            if (!TryMapViewportToDisplayPixel(viewportPoint, out Point pt, clampToImage: false))
+            {
+                return false;
+            }
+            displayX = SelectionRectHelper.ClampPixelIndex(pt.X, DisplayWidth);
+            displayY = SelectionRectHelper.ClampPixelIndex(pt.Y, DisplayHeight);
+            return true;
+        }
+
+        internal bool TryMapDisplayPixelIndexToDecodedPixel(int displayX, int displayY, out int decodedX, out int decodedY)
+        {
+            decodedX = 0;
+            decodedY = 0;
+            if (image == null || activeFrame == null || DisplayWidth <= 0 || DisplayHeight <= 0)
+            {
+                return false;
+            }
+            return OrientationTransformMath.TryMapDisplayPixelToRawPixel(
+                displayX, displayY,
+                DisplayWidth, DisplayHeight,
+                activeFrame.PixelWidth, activeFrame.PixelHeight,
+                image.Orientation, viewTransform,
+                out decodedX, out decodedY);
         }
 
         internal bool TryMapViewportPointToPixel(Point viewportPoint, out int pixelX, out int pixelY)
@@ -610,7 +1020,7 @@ namespace TinyViewer
 
             if (hasAlpha)
             {
-                drawing.DrawRectangle(ActiveCheckerboard, null, destination);
+                drawing.DrawRectangle(ActiveTransparencyBrush, null, destination);
             }
 
             drawing.PushTransform(new MatrixTransform(imageMatrix));
@@ -636,6 +1046,14 @@ namespace TinyViewer
         protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
         {
             base.OnRenderSizeChanged(sizeInfo);
+            if (pendingDeferredOpenMode.HasValue && image != null && ActualWidth > 1 && ActualHeight > 1)
+            {
+                OpenViewMode mode = pendingDeferredOpenMode.Value;
+                pendingDeferredOpenMode = null;
+                ApplyOpenModeCore(mode);
+                UpdateView(snapVisualZoom: true);
+                return;
+            }
             UpdateView(snapVisualZoom: !zoomAnimating);
         }
 
@@ -647,22 +1065,92 @@ namespace TinyViewer
 
         protected override void OnMouseWheel(MouseWheelEventArgs e)
         {
-            if (image == null || e.Delta == 0)
+            if (ProcessMouseWheel(e.Delta, (Keyboard.Modifiers & ModifierKeys.Control) != 0, e.GetPosition(this)))
             {
-                return;
+                e.Handled = true;
+            }
+        }
+
+        internal bool ProcessMouseWheel(int delta, bool ctrlPressed, Point cursorPosition)
+        {
+            if (delta == 0 || pointerToolActive)
+            {
+                return false;
+            }
+            if (CanHandleCanvasGestures != null && !CanHandleCanvasGestures())
+            {
+                return false;
             }
 
+            int effectiveDelta = InvertWheelDirection ? -delta : delta;
+
+            if (ctrlPressed)
+            {
+                switch (CtrlWheelAction)
+                {
+                    case MouseCtrlWheelAction.Navigate:
+                        HandleWheelNavigate(effectiveDelta);
+                        return true;
+                    case MouseCtrlWheelAction.Zoom:
+                        if (image != null)
+                        {
+                            HandleWheelZoom(effectiveDelta, cursorPosition);
+                            return true;
+                        }
+                        return false;
+                    case MouseCtrlWheelAction.ScrollHorizontal:
+                        if (image != null)
+                        {
+                            HandleWheelScroll(horizontal: true, effectiveDelta);
+                            return true;
+                        }
+                        return false;
+                    default:
+                        return false;
+                }
+            }
+
+            switch (WheelAction)
+            {
+                case MouseWheelAction.Zoom:
+                    if (image != null)
+                    {
+                        HandleWheelZoom(effectiveDelta, cursorPosition);
+                        return true;
+                    }
+                    return false;
+                case MouseWheelAction.Navigate:
+                    HandleWheelNavigate(effectiveDelta);
+                    return true;
+                case MouseWheelAction.ScrollVertical:
+                    if (image != null)
+                    {
+                        HandleWheelScroll(horizontal: false, effectiveDelta);
+                        return true;
+                    }
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
+        private void HandleWheelZoom(int effectiveDelta, Point cursorPosition)
+        {
             StopInertia();
             ClearCrossfade();
+            pendingDeferredOpenMode = null;
             double startZoom = CurrentVisualZoom;
             Vector startOffset = CurrentVisualOffset;
 
             Point center = new Point(ActualWidth / 2, ActualHeight / 2);
-            Vector cursor = e.GetPosition(this) - center;
+            Vector anchor = ZoomAnchor == ZoomAnchorMode.ImageCenter
+                ? new Vector(0, 0)
+                : cursorPosition - center;
             double oldTargetZoom = Zoom;
+            double stepFactor = 1.0 + Math.Max(5, Math.Min(50, ZoomStepPercent)) / 100.0;
             double next = Math.Max(Math.Min(0.05, FitZoom),
-                Math.Min(12, oldTargetZoom * Math.Pow(1.15, e.Delta / 120.0)));
-            offset = cursor - (cursor - startOffset) * (next / Math.Max(1e-6, startZoom));
+                Math.Min(MaxZoom, oldTargetZoom * Math.Pow(stepFactor, effectiveDelta / 120.0)));
+            offset = anchor - (anchor - startOffset) * (next / Math.Max(1e-6, startZoom));
             fit = false;
             zoom = next;
             ClampLogicalOffset();
@@ -670,7 +1158,111 @@ namespace TinyViewer
             StartZoomTransitionFrom(startZoom, startOffset);
             UpdateView(snapVisualZoom: !zoomAnimating);
             UserZoomChanged?.Invoke();
-            e.Handled = true;
+        }
+
+        private void HandleWheelNavigate(int effectiveDelta)
+        {
+            long now = Stopwatch.GetTimestamp();
+            double elapsedMs = lastWheelNavigateTimestamp == 0
+                ? double.PositiveInfinity
+                : (now - lastWheelNavigateTimestamp) * 1000.0 / Stopwatch.Frequency;
+            lastWheelNavigateTimestamp = now;
+
+            if (elapsedMs > WheelNavigateResetMs ||
+                (wheelNavigateAccumulator != 0 && Math.Sign(effectiveDelta) != Math.Sign(wheelNavigateAccumulator)))
+            {
+                wheelNavigateAccumulator = 0;
+            }
+
+            wheelNavigateAccumulator += effectiveDelta;
+            if (Math.Abs(wheelNavigateAccumulator) < 120)
+            {
+                return;
+            }
+
+            int direction = wheelNavigateAccumulator > 0 ? -1 : 1;
+            wheelNavigateAccumulator -= Math.Sign(wheelNavigateAccumulator) * 120;
+            // Prevent a single oversized high-res wheel burst from skipping multiple images.
+            if (Math.Abs(wheelNavigateAccumulator) >= 120)
+            {
+                wheelNavigateAccumulator = 0;
+            }
+            MouseNavigateRequested?.Invoke(direction);
+        }
+
+        private void HandleWheelScroll(bool horizontal, int effectiveDelta)
+        {
+            StopInertia();
+            ClearCrossfade();
+            double deltaDip = (effectiveDelta / 120.0) * WheelScrollStepDip;
+            Vector shift = horizontal ? new Vector(deltaDip, 0) : new Vector(0, deltaDip);
+            offset += shift;
+            if (zoomAnimating)
+            {
+                visualOffset += shift;
+            }
+            UpdateView(snapVisualZoom: !zoomAnimating);
+        }
+
+        protected override void OnMouseDown(MouseButtonEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Handled || pointerToolActive)
+            {
+                return;
+            }
+            if (CanHandleCanvasGestures != null && !CanHandleCanvasGestures())
+            {
+                return;
+            }
+
+            switch (e.ChangedButton)
+            {
+                case MouseButton.Middle:
+                    switch (MiddleClickAction)
+                    {
+                        case MouseMiddleClickAction.FitWindow:
+                            if (image != null) SelectZoom(true);
+                            e.Handled = true;
+                            break;
+                        case MouseMiddleClickAction.ToggleFullscreen:
+                            ToggleFullscreenRequested?.Invoke();
+                            e.Handled = true;
+                            break;
+                        case MouseMiddleClickAction.CloseWindow:
+                            CloseWindowRequested?.Invoke();
+                            e.Handled = true;
+                            break;
+                        case MouseMiddleClickAction.ToggleDetails:
+                            ToggleDetailsRequested?.Invoke();
+                            e.Handled = true;
+                            break;
+                    }
+                    break;
+
+                case MouseButton.XButton1:
+                    HandleSideButton(XButton1Action, e);
+                    break;
+
+                case MouseButton.XButton2:
+                    HandleSideButton(XButton2Action, e);
+                    break;
+            }
+        }
+
+        private void HandleSideButton(MouseSideButtonAction action, MouseButtonEventArgs e)
+        {
+            switch (action)
+            {
+                case MouseSideButtonAction.Previous:
+                    MouseNavigateRequested?.Invoke(-1);
+                    e.Handled = true;
+                    break;
+                case MouseSideButtonAction.Next:
+                    MouseNavigateRequested?.Invoke(1);
+                    e.Handled = true;
+                    break;
+            }
         }
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
@@ -681,36 +1273,69 @@ namespace TinyViewer
                 e.Handled = true;
                 return;
             }
+            if (CanHandleCanvasGestures != null && !CanHandleCanvasGestures())
+            {
+                return;
+            }
 
             StopInertia();
             ClearCrossfade();
 
-            if (image != null && e.ClickCount == 2)
+            if (e.ClickCount == 2)
             {
                 if (IsMouseCaptured)
                 {
                     ReleaseMouseCapture();
                 }
 
-                if (IsFit)
+                switch (DoubleClickAction)
                 {
-                    double startZoom = CurrentVisualZoom;
-                    Vector startOffset = CurrentVisualOffset;
-                    double target = FitZoom >= 1.0 - 1e-6 ? 2.0 : 1.0;
-                    Point center = new Point(ActualWidth / 2, ActualHeight / 2);
-                    Vector cursor = e.GetPosition(this) - center;
-                    offset = cursor - (cursor - startOffset) * (target / Math.Max(1e-6, startZoom));
-                    fit = false;
-                    zoom = target;
-                    ClampLogicalOffset();
+                    case MouseDoubleClickAction.ToggleFitZoom:
+                        if (image != null)
+                        {
+                            if (IsFit)
+                            {
+                                double startZoom = CurrentVisualZoom;
+                                Vector startOffset = CurrentVisualOffset;
+                                double target = Math.Min(MaxZoom, Math.Abs(FitZoom - 1.0) < 1e-6 ? 2.0 : 1.0);
+                                Point center = new Point(ActualWidth / 2, ActualHeight / 2);
+                                Vector anchor = ZoomAnchor == ZoomAnchorMode.ImageCenter
+                                    ? new Vector(0, 0)
+                                    : e.GetPosition(this) - center;
+                                offset = anchor - (anchor - startOffset) * (target / Math.Max(1e-6, startZoom));
+                                fit = false;
+                                zoom = target;
+                                ClampLogicalOffset();
 
-                    StartZoomTransitionFrom(startZoom, startOffset);
-                    UpdateView(snapVisualZoom: !zoomAnimating);
-                    UserZoomChanged?.Invoke();
-                }
-                else
-                {
-                    SelectZoom(true);
+                                StartZoomTransitionFrom(startZoom, startOffset);
+                                UpdateView(snapVisualZoom: !zoomAnimating);
+                                if (Math.Abs(target - 1.0) < 1e-6)
+                                {
+                                    ViewModeActivated?.Invoke(OpenViewMode.ActualSize);
+                                }
+                                UserZoomChanged?.Invoke();
+                            }
+                            else
+                            {
+                                SelectZoom(true);
+                            }
+                        }
+                        break;
+
+                    case MouseDoubleClickAction.ToggleFullscreen:
+                        ToggleFullscreenRequested?.Invoke();
+                        break;
+
+                    case MouseDoubleClickAction.ActualSize:
+                        if (image != null) SelectZoom(false);
+                        break;
+
+                    case MouseDoubleClickAction.CloseWindow:
+                        CloseWindowRequested?.Invoke();
+                        break;
+
+                    case MouseDoubleClickAction.None:
+                        break;
                 }
 
                 e.Handled = true;
@@ -770,6 +1395,14 @@ namespace TinyViewer
 
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
         {
+            if (pointerToolActive)
+            {
+                if (PointerToolMouseLeftUp?.Invoke(e.GetPosition(this)) == true)
+                {
+                    e.Handled = true;
+                }
+                return;
+            }
             if (IsMouseCaptured)
             {
                 Point releasePos = e.GetPosition(this);
@@ -783,7 +1416,13 @@ namespace TinyViewer
         protected override void OnLostMouseCapture(MouseEventArgs e)
         {
             base.OnLostMouseCapture(e);
-            Cursor = pointerToolActive ? pointerToolCursor : null;
+            if (pointerToolActive)
+            {
+                Cursor = pointerToolCursor;
+                PointerToolLostCapture?.Invoke();
+                return;
+            }
+            Cursor = null;
         }
 
         internal Rect ImageBounds()
@@ -946,7 +1585,7 @@ namespace TinyViewer
             offset = new Vector(
                 Math.Max(-maxX, Math.Min(maxX, offset.X)),
                 Math.Max(-maxY, Math.Min(maxY, offset.Y)));
-            if (maxX == 0 && maxY == 0 && IsMouseCaptured)
+            if (!pointerToolActive && maxX == 0 && maxY == 0 && IsMouseCaptured)
             {
                 ReleaseMouseCapture();
             }
@@ -976,7 +1615,12 @@ namespace TinyViewer
 
         private void SyncBitmapScalingMode(double renderZoom)
         {
-            bool wantNearest = image != null && renderZoom >= PixelCrispZoomThreshold - 1e-6;
+            bool wantNearest = zoomInterpolation switch
+            {
+                ZoomInterpolationMode.Smooth => false,
+                ZoomInterpolationMode.NearestNeighbor => image != null,
+                _ => image != null && renderZoom >= PixelCrispZoomThreshold - 1e-6
+            };
             if (wantNearest != isNearestNeighbor)
             {
                 isNearestNeighbor = wantNearest;
@@ -1017,7 +1661,7 @@ namespace TinyViewer
 
         private void TryLaunchInertia()
         {
-            if (!CanAnimate || image == null || pointerSampleCount < 2)
+            if (!dragInertiaEnabled || !CanAnimate || image == null || pointerSampleCount < 2)
             {
                 ClearPointerSamples();
                 return;
@@ -1323,23 +1967,25 @@ namespace TinyViewer
             return brush;
         }
 
-        private static DrawingBrush MakeCheckerboard(Color light, Color dark)
+        private static DrawingBrush MakeCheckerboard(Color light, Color dark, int cellSizeDip = 12)
         {
+            double cell = Math.Max(4, Math.Min(32, cellSizeDip));
+            double tileSize = cell * 2.0;
             var lightBrush = FreezeBrush(light);
             var darkBrush = FreezeBrush(dark);
             var tile = new DrawingGroup();
             using (DrawingContext drawing = tile.Open())
             {
-                drawing.DrawRectangle(lightBrush, null, new Rect(0, 0, 28, 28));
-                drawing.DrawRectangle(darkBrush, null, new Rect(0, 0, 14, 14));
-                drawing.DrawRectangle(darkBrush, null, new Rect(14, 14, 14, 14));
+                drawing.DrawRectangle(lightBrush, null, new Rect(0, 0, tileSize, tileSize));
+                drawing.DrawRectangle(darkBrush, null, new Rect(0, 0, cell, cell));
+                drawing.DrawRectangle(darkBrush, null, new Rect(cell, cell, cell, cell));
             }
             tile.Freeze();
             var brush = new DrawingBrush(tile)
             {
                 TileMode = TileMode.Tile,
                 ViewportUnits = BrushMappingMode.Absolute,
-                Viewport = new Rect(0, 0, 28, 28),
+                Viewport = new Rect(0, 0, tileSize, tileSize),
                 Stretch = Stretch.None
             };
             brush.Freeze();

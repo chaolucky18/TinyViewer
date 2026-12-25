@@ -16,6 +16,10 @@
         UseLayoutRounding="True">
     <Window.Resources>
         <Geometry x:Key="external">M14 3h7v7M21 3L11 13M9 5H4v15h15v-5</Geometry>
+        <Geometry x:Key="display">M3 4h18v12H3ZM8 20h8M12 16v4</Geometry>
+        <Geometry x:Key="copy">M8 8H20V20H8ZM4 16H3V4H15V5</Geometry>
+        <Geometry x:Key="export">M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2</Geometry>
+        <Geometry x:Key="organize">M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z</Geometry>
         <Geometry x:Key="tools">M2 4h3m4 0h5M2 10h7m4 0h1M2 16h3m4 0h5M5 2v4h4V2ZM9 8v4h4V8ZM5 14v4h4v-4ZM17 9l3 3 3-3</Geometry>
         <Geometry x:Key="folder">M3 19V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M3 19a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1l2-8H6z</Geometry>
         <Geometry x:Key="left">m14.5 5-7 7 7 7</Geometry>
@@ -240,7 +244,7 @@
         <DataTemplate x:Key="DetailRow">
             <DockPanel Style="{StaticResource FieldRow}" Tag="{Binding Value}">
                 <Button Style="{StaticResource CopyField}" Tag="{Binding Value}" AutomationProperties.Name="{Binding Key, StringFormat=复制{0}}"/>
-                <TextBlock Text="{Binding Key}" Foreground="{StaticResource MutedTextBrush}" Margin="2,4,6,4" MaxWidth="66" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Key}" Foreground="{StaticResource MutedTextBrush}" Margin="2,4,6,4" MaxWidth="96" TextWrapping="Wrap"/>
                 <TextBox Style="{StaticResource DetailValue}" TextAlignment="Right" Margin="0,4,2,4"
                          AutomationProperties.Name="{Binding Key}" Text="{Binding Value, Mode=OneWay}"/>
             </DockPanel>
@@ -252,17 +256,17 @@
             <Setter Property="TextElement.FontWeight" Value="Medium" />
         </Style>
     </Window.Resources>
-    <Grid>
+    <Grid x:Name="RootGrid">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
-            <RowDefinition Height="52" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid x:Name="ToolbarGrid" Grid.ColumnSpan="2" Background="{StaticResource ToolbarBrush}">
+        <Grid x:Name="ToolbarGrid" Height="52" Grid.ColumnSpan="2" Background="{StaticResource ToolbarBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -301,6 +305,7 @@
                         ToolTip="视图工具" AutomationProperties.Name="视图工具" Click="CanvasToolOverflowClicked"
                         Visibility="Collapsed" Height="30" FontSize="13" IsEnabled="False" />
                 <Border x:Name="CanvasToolSeparator" Style="{StaticResource Separator}" Visibility="Collapsed" />
+                <Button x:Name="StarButton" Style="{StaticResource ToolbarButton}" Content="☆" Foreground="#75CAFF" FontSize="20" Focusable="False" Click="StarClicked"/>
                 <Button x:Name="InfoButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource info}" Content="详细信息"
                         AutomationProperties.Name="详细信息" ToolTip="详细信息" Click="ToggleDetails" Focusable="False" />
                 <Button x:Name="SettingsButton" Style="{StaticResource ToolbarButton}" CommandParameter="{StaticResource gear}" Content="设置"
@@ -312,7 +317,7 @@
         </Grid>
         <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True">
             <Grid.ContextMenu>
-                <ContextMenu x:Name="PictureMenu" MinWidth="260" FontFamily="Microsoft YaHei UI" FontSize="13">
+                <ContextMenu x:Name="PictureMenu" MinWidth="260" FontFamily="Microsoft YaHei UI" FontSize="13" Opened="PictureMenuOpened">
                     <ContextMenu.Resources>
                         <Style TargetType="MenuItem" BasedOn="{StaticResource PictureCommand}" />
                         <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
@@ -337,9 +342,18 @@
                     <MenuItem Header="上一张" Tag="{StaticResource left}" InputGestureText="←" Click="PreviousClicked" x:Name="PreviousButtonMenu" IsEnabled="False" />
                     <MenuItem Header="下一张" Tag="{StaticResource right}" InputGestureText="→" Click="NextClicked" x:Name="NextButtonMenu" IsEnabled="False" />
                     <MenuItem x:Name="ZoomMenu" Tag="{StaticResource fit}" Click="ToggleClicked" IsEnabled="False" />
+                    <MenuItem x:Name="CopyMenu" Tag="{StaticResource copy}" Header="复制" Style="{StaticResource PictureSubMenu}" Visibility="Collapsed" />
+                    <MenuItem x:Name="ExportMenu" Tag="{StaticResource export}" Header="另存与导出" Style="{StaticResource PictureSubMenu}" Visibility="Collapsed" />
                     <MenuItem x:Name="ViewToolsMenu" Tag="{StaticResource tools}" Header="视图工具" Style="{StaticResource PictureSubMenu}"
                               SubmenuOpened="ViewToolsSubmenuOpened" Visibility="Collapsed" IsEnabled="False" />
+                    <MenuItem x:Name="FileOrganizeMenu" Tag="{StaticResource organize}" Header="文件整理" Style="{StaticResource PictureSubMenu}" Visibility="Collapsed" />
                     <MenuItem x:Name="AnimationMenu" Visibility="Collapsed" Click="AnimationClicked" />
+                    <MenuItem x:Name="DisplayMenu" Tag="{StaticResource display}" Header="界面与窗口" Style="{StaticResource PictureSubMenu}">
+                        <MenuItem x:Name="FullscreenMenu" Header="进入全屏" Click="FullscreenClicked" />
+                        <MenuItem x:Name="ToggleToolbarMenu" Header="✓ 工具栏" Click="ToggleToolbarClicked" />
+                        <MenuItem x:Name="ToggleStatusBarMenu" Header="✓ 状态栏" Click="ToggleStatusBarClicked" />
+                        <MenuItem x:Name="AlwaysOnTopMenu" Header="始终置顶" Click="ToggleAlwaysOnTopClicked" />
+                    </MenuItem>
                     <MenuItem x:Name="InfoMenu" Header="打开详细信息面板" Tag="{StaticResource info}" Click="ToggleDetails" />
                     <MenuItem x:Name="SettingsMenu" Header="进入设置" Tag="{StaticResource gear}" Click="SettingsClicked" />
                     <Separator x:Name="ExternalToolsSeparator" Background="#16FFFFFF" Visibility="Collapsed" />
@@ -351,6 +365,7 @@
             </Grid.ContextMenu>
             <local:ImageCanvas x:Name="Canvas" />
             <Grid x:Name="PluginOverlayLayer" Panel.ZIndex="2" IsHitTestVisible="False" />
+            <Grid x:Name="InteractivePluginOverlayLayer" Panel.ZIndex="2" Background="{x:Null}" Visibility="Collapsed" />
             <Button x:Name="EmptyOpen" Content="拖入图片，或点击打开" Cursor="Hand" Margin="8"
                     HorizontalAlignment="Center" VerticalAlignment="Center" Click="OpenClicked"
                     MouseEnter="EmptyHover" MouseLeave="EmptyHover">
@@ -471,6 +486,142 @@
                                 </DockPanel>
                             </StackPanel>
                         </Border>
+                        <!-- A07: 原文件信息 -->
+                        <Border x:Name="OriginalFileCard" Style="{StaticResource DetailCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource GroupHeading}">
+                                    <Path Style="{StaticResource Icon}" Data="{StaticResource photo}" Margin="0,0,8,0" />
+                                    <TextBlock Text="原文件信息" />
+                                </StackPanel>
+                                <Border x:Name="FormatMismatchBanner" Visibility="Collapsed"
+                                        Background="#2A2024" BorderBrush="#80FFABA3" BorderThickness="1"
+                                        CornerRadius="6" Padding="8,6" Margin="0,0,0,7">
+                                    <TextBlock x:Name="FormatMismatchText" Foreground="{StaticResource DangerBrush}"
+                                               FontSize="12" TextWrapping="Wrap" FontWeight="Medium"/>
+                                </Border>
+                                <ItemsControl x:Name="OriginalFileRows" ItemTemplate="{StaticResource DetailRow}" />
+                            </StackPanel>
+                        </Border>
+                        <!-- A07: 解码像素估算 -->
+                        <Border x:Name="PixelEstimateCard" Style="{StaticResource DetailCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource GroupHeading}">
+                                    <Path Style="{StaticResource Icon}" Margin="0,0,8,0"
+                                          Data="M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 13h7v7h-7Z" />
+                                    <TextBlock Text="解码像素估算" />
+                                </StackPanel>
+                                <ItemsControl x:Name="PixelEstimateRows" ItemTemplate="{StaticResource DetailRow}" />
+                            </StackPanel>
+                        </Border>
+                        <!-- A07: 原文件校验值 (MD5 / SHA-256) -->
+                        <Border x:Name="FileHashCard" Style="{StaticResource DetailCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource GroupHeading}">
+                                    <Path Style="{StaticResource Icon}" Margin="0,0,8,0"
+                                          Data="M12 3l7 4v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V7l7-4ZM9.5 12.2l1.8 1.8 3.6-3.8" />
+                                    <TextBlock Text="文件校验 · 哈希" />
+                                </StackPanel>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button x:Name="ComputeHashButton" Style="{StaticResource ToolbarButton}"
+                                            Content="计算 MD5 / SHA-256" Height="26" FontSize="12" Padding="8,0"
+                                            Background="#262C36" BorderBrush="#28FFFFFF"
+                                            Click="ComputeHashClicked" IsEnabled="False"/>
+                                    <Button x:Name="CancelHashButton" Style="{StaticResource ToolbarButton}"
+                                            Content="取消" Height="26" FontSize="12" Padding="8,0" Margin="4,0,0,0"
+                                            Foreground="{StaticResource DangerBrush}" Background="#2A2024" BorderBrush="#40FFABA3"
+                                            Click="CancelHashClicked" Visibility="Collapsed"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="HashStatusText" Text="未打开图片" FontSize="11.5"
+                                           Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
+                                <StackPanel x:Name="HashValuesPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                                    <DockPanel Margin="0,0,0,4">
+                                        <Button x:Name="CopyMd5Button" DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}"
+                                                Content="复制" Height="22" MinWidth="36" FontSize="11" Padding="5,0"
+                                                Foreground="{StaticResource AccentBrush}" Click="CopyMd5Clicked"/>
+                                        <TextBlock Text="MD5" Foreground="{StaticResource MutedTextBrush}" FontSize="11.5" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBox x:Name="Md5ValueBox" Style="{StaticResource DetailValue}"
+                                             FontFamily="Consolas, Microsoft YaHei UI" FontSize="11.5"
+                                             Margin="0,0,0,6" AutomationProperties.Name="MD5 校验值"/>
+                                    <DockPanel Margin="0,0,0,4">
+                                        <Button x:Name="CopySha256Button" DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}"
+                                                Content="复制" Height="22" MinWidth="36" FontSize="11" Padding="5,0"
+                                                Foreground="{StaticResource AccentBrush}" Click="CopySha256Clicked"/>
+                                        <TextBlock Text="SHA-256" Foreground="{StaticResource MutedTextBrush}" FontSize="11.5" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBox x:Name="Sha256ValueBox" Style="{StaticResource DetailValue}"
+                                             FontFamily="Consolas, Microsoft YaHei UI" FontSize="11.5"
+                                             AutomationProperties.Name="SHA-256 校验值"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <!-- B05: 隐私信息检查 -->
+                        <Border x:Name="PrivacyCard" Style="{StaticResource DetailCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource GroupHeading}">
+                                    <Path Style="{StaticResource Icon}" Margin="0,0,8,0"
+                                          Data="M12 3l8 3.5V12c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6.5L12 3ZM12 8v5M12 16v.5" />
+                                    <TextBlock Text="隐私信息检查" />
+                                </StackPanel>
+                                <Border x:Name="PrivacyStatusBadge" Background="#171A20" BorderBrush="#20FFFFFF"
+                                        BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <TextBlock x:Name="PrivacyStatusTitle" Text="未打开图片" FontWeight="SemiBold"
+                                                   FontSize="12.5" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="PrivacyStatusDetail" Text="" FontSize="11.5"
+                                                   Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <WrapPanel Margin="0,0,0,4">
+                                    <Button x:Name="OpenPrivacyCopyButton" Style="{StaticResource ToolbarButton}"
+                                            Content="清除隐私 / 生成副本…" Height="26" FontSize="12" Padding="8,0"
+                                            Background="{StaticResource AccentSurfaceBrush}" Foreground="#9CDCFF"
+                                            BorderBrush="#5075CAFF" Click="OpenPrivacyCopyClicked" IsEnabled="False"/>
+                                    <Button x:Name="PrivacyRevealButton" Style="{StaticResource ToolbarButton}"
+                                            Content="显示敏感值" Height="26" FontSize="12" Padding="8,0" Margin="4,0,0,0"
+                                            Background="#262C36" BorderBrush="#28FFFFFF"
+                                            Click="ToggleRevealPrivacyClicked" Visibility="Collapsed"/>
+                                </WrapPanel>
+                                <StackPanel x:Name="PrivacyItemsHost"/>
+                            </StackPanel>
+                        </Border>
+                        <!-- B01: 二维码识别（独立可选插件按需加载，离线纯文本） -->
+                        <Border x:Name="QrScannerCard" Style="{StaticResource DetailCard}">
+                            <StackPanel>
+                                <StackPanel Style="{StaticResource GroupHeading}">
+                                    <Path Style="{StaticResource Icon}" Margin="0,0,8,0"
+                                          Data="M3 3h7v7H3ZM5 5v3h3V5ZM14 3h7v7h-7ZM16 5v3h3V5ZM3 14h7v7H3ZM5 16v3h3v-3ZM14 14h3v3h-3ZM18 14h3v2h-3ZM14 18h2v3h-2ZM18 18h3v3h-3Z" />
+                                    <TextBlock Text="二维码识别" />
+                                </StackPanel>
+                                <Border x:Name="QrPluginNoticeBanner" Visibility="Collapsed"
+                                        Background="#2A2024" BorderBrush="#66FFABA3" BorderThickness="1"
+                                        CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <TextBlock x:Name="QrPluginNoticeTitle" Foreground="{StaticResource DangerBrush}"
+                                                   FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="QrPluginNoticeDetail" Foreground="{StaticResource MutedTextBrush}"
+                                                   FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <WrapPanel Margin="0,0,0,5">
+                                    <Button x:Name="QrScanFullButton" Style="{StaticResource ToolbarButton}"
+                                            Content="识别整图" Height="26" FontSize="12" Padding="8,0"
+                                            Background="{StaticResource AccentSurfaceBrush}" Foreground="#9CDCFF"
+                                            BorderBrush="#5075CAFF" Click="QrScanFullClicked" IsEnabled="False"/>
+                                    <Button x:Name="QrScanSelectionButton" Style="{StaticResource ToolbarButton}"
+                                            Content="识别选区" Height="26" FontSize="12" Padding="8,0" Margin="4,0,0,0"
+                                            Background="#262C36" BorderBrush="#28FFFFFF"
+                                            Click="QrScanSelectionClicked" IsEnabled="False"/>
+                                    <Button x:Name="QrScanCancelButton" Style="{StaticResource ToolbarButton}"
+                                            Content="取消" Height="26" FontSize="12" Padding="8,0" Margin="4,0,0,0"
+                                            Foreground="{StaticResource DangerBrush}" Background="#2A2024" BorderBrush="#40FFABA3"
+                                            Click="QrScanCancelClicked" Visibility="Collapsed"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="QrStatusText" Text="未打开图片" FontSize="11.5"
+                                           Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
+                                <StackPanel x:Name="QrResultsHost"/>
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource DetailCard}">
                             <StackPanel>
                                 <StackPanel Style="{StaticResource GroupHeading}">
@@ -496,7 +647,7 @@
                 </ScrollViewer>
             </DockPanel>
         </Border>
-        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource ChromeBrush}" BorderThickness="0,1,0,0" BorderBrush="#18FFFFFF" Padding="14,6" MinHeight="36"
+        <Border x:Name="StatusBarBorder" Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource ChromeBrush}" BorderThickness="0,1,0,0" BorderBrush="#18FFFFFF" Padding="14,6" MinHeight="36"
                 TextElement.FontSize="13" TextElement.Foreground="#BCC4CF">
             <DockPanel VerticalAlignment="Center">
                 <TextBlock x:Name="CountStatus" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="#E2E9F4" />

@@ -1,0 +1,14 @@
+{
+  "manifestVersion": 1,
+  "id": "tinyviewer.qr-scanner",
+  "name": "二维码识别",
+  "version": "2.0.0",
+  "description": "本地离线识别整图或选区中的单个及多个二维码，纯文本展示并支持逐条复制。",
+  "author": "TinyViewer",
+  "kind": "detail-panel",
+  "mode": "dll",
+  "defaultEnabled": true,
+  "entryAssembly": "TinyViewer.Plugin.QrScanner.dll",
+  "entryType": "TinyViewer.Plugin.QrScanner.QrScannerPlugin",
+  "minHostVersion": "2.0.0"
+}

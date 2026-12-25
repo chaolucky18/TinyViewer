@@ -1,0 +1,14 @@
+{
+  "manifestVersion": 1,
+  "id": "tinyviewer.palette",
+  "name": "图片主色提取",
+  "version": "2.0.0",
+  "description": "在右侧详细信息面板提取当前图像的代表主色，支持单色与整组调色板复制。",
+  "author": "TinyViewer",
+  "kind": "detail-panel",
+  "mode": "dll",
+  "defaultEnabled": true,
+  "entryAssembly": "TinyViewer.Plugin.Palette.dll",
+  "entryType": "TinyViewer.Plugin.Palette.PalettePlugin",
+  "minHostVersion": "2.0.0"
+}

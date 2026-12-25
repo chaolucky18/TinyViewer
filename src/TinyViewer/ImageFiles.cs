@@ -122,32 +122,87 @@ namespace TinyViewer
             return display;
         }
 
-        internal static List<string> Scan(string path, CancellationToken token)
+        private readonly struct ScannedEntry(string name, string extension, DateTime modifiedUtc, DateTime createdUtc, long size)
+        {
+            public readonly string Name = name;
+            public readonly string Extension = extension;
+            public readonly DateTime ModifiedUtc = modifiedUtc;
+            public readonly DateTime CreatedUtc = createdUtc;
+            public readonly long Size = size;
+        }
+
+        internal static List<string> Scan(string path, CancellationToken token) =>
+            Scan(path, token, AppSettings.Current.SortBy, AppSettings.Current.SortDescending, AppSettings.Current.IncludeHiddenFiles);
+
+        internal static List<string> Scan(
+            string path,
+            CancellationToken token,
+            ImageSortField sortBy,
+            bool sortDescending,
+            bool includeHiddenFiles)
         {
             string folder = Path.GetDirectoryName(path);
             string target = Path.GetFileName(path);
             var directory = new DirectoryInfo(Access(folder));
-            var names = new List<string>();
+            var entries = new List<ScannedEntry>();
             foreach (FileInfo file in directory.EnumerateFiles())
             {
                 token.ThrowIfCancellationRequested();
-                if ((file.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0 &&
-                    !string.Equals(file.Name, target, StringComparison.OrdinalIgnoreCase))
+                FileAttributes attributes = file.Attributes;
+                bool isSystem = (attributes & FileAttributes.System) != 0;
+                bool isHidden = (attributes & FileAttributes.Hidden) != 0;
+                bool excluded = isSystem || (!includeHiddenFiles && isHidden);
+                if (excluded && !string.Equals(file.Name, target, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
                 if (Supported(file.Name))
                 {
-                    names.Add(file.Name);
+                    DateTime modifiedUtc = DateTime.MinValue;
+                    DateTime createdUtc = DateTime.MinValue;
+                    long size = 0;
+                    if (sortBy == ImageSortField.ModifiedTime)
+                    {
+                        try { modifiedUtc = file.LastWriteTimeUtc; } catch (Exception) { }
+                    }
+                    else if (sortBy == ImageSortField.CreatedTime)
+                    {
+                        try { createdUtc = file.CreationTimeUtc; } catch (Exception) { }
+                    }
+                    else if (sortBy == ImageSortField.FileSize)
+                    {
+                        try { size = file.Length; } catch (Exception) { }
+                    }
+                    string ext = sortBy == ImageSortField.FileType ? Path.GetExtension(file.Name) ?? "" : "";
+                    entries.Add(new ScannedEntry(file.Name, ext, modifiedUtc, createdUtc, size));
                 }
             }
-            names.Sort((a, b) =>
+            entries.Sort((a, b) =>
             {
                 token.ThrowIfCancellationRequested();
-                int order = StrCmpLogicalW(a, b);
-                return order != 0 ? order : StringComparer.Ordinal.Compare(a, b);
+                int primary = sortBy switch
+                {
+                    ImageSortField.ModifiedTime => a.ModifiedUtc.CompareTo(b.ModifiedUtc),
+                    ImageSortField.CreatedTime => a.CreatedUtc.CompareTo(b.CreatedUtc),
+                    ImageSortField.FileSize => a.Size.CompareTo(b.Size),
+                    ImageSortField.FileType => StringComparer.OrdinalIgnoreCase.Compare(a.Extension, b.Extension),
+                    _ => StrCmpLogicalW(a.Name, b.Name)
+                };
+                if (primary != 0)
+                {
+                    return sortDescending ? -primary : primary;
+                }
+                if (sortBy != ImageSortField.NameNatural)
+                {
+                    int natural = StrCmpLogicalW(a.Name, b.Name);
+                    if (natural != 0)
+                    {
+                        return natural;
+                    }
+                }
+                return StringComparer.Ordinal.Compare(a.Name, b.Name);
             });
-            return names.ConvertAll(name => Path.Combine(folder, name));
+            return entries.ConvertAll(entry => Path.Combine(folder, entry.Name));
         }
 
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
@@ -287,7 +342,7 @@ namespace TinyViewer
     internal sealed class ImagePreview(StaticImage image, long bytes, DateTime modified)
     {
         internal static readonly DecodeLane ForegroundLane = new(background: false);
-        private static readonly DecodeLane BackgroundLane = new(background: true);
+        internal static readonly DecodeLane BackgroundLane = new(background: true);
 
         internal StaticImage Image { get; } = image;
         internal long Bytes { get; } = bytes;

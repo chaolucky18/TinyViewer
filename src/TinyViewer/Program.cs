@@ -16,6 +16,7 @@ namespace TinyViewer
         private const uint MbIconError = 0x00000010;
         private static readonly string Instance = "TinyViewer." + WindowsIdentity.GetCurrent().User.Value;
         internal static string InitialPath { get; private set; }
+        internal static bool SingleInstanceActive { get; private set; } = true;
 
         [STAThread]
         public static void Main(string[] args)
@@ -32,7 +33,19 @@ namespace TinyViewer
                 InitialPath = null;
             }
 
-            if (!TryAcquireSingleInstance(out Mutex mutex))
+            bool singleInstance = true;
+            try
+            {
+                singleInstance = AppSettings.Current.SingleInstance;
+            }
+            catch (Exception)
+            {
+                singleInstance = true;
+            }
+            SingleInstanceActive = singleInstance;
+
+            Mutex mutex = null;
+            if (singleInstance && !TryAcquireSingleInstance(out mutex))
             {
                 return;
             }
@@ -50,7 +63,10 @@ namespace TinyViewer
                 }
                 finally
                 {
-                    mutex.ReleaseMutex();
+                    if (mutex != null)
+                    {
+                        try { mutex.ReleaseMutex(); } catch (Exception) { }
+                    }
                 }
             }
 
@@ -138,7 +154,13 @@ namespace TinyViewer
             app.Run(new MainWindow());
         }
 
-        internal static void Register(IntPtr window) => SetProp(window, Instance, new IntPtr(Tag));
+        internal static void Register(IntPtr window)
+        {
+            if (SingleInstanceActive && window != IntPtr.Zero)
+            {
+                SetProp(window, Instance, new IntPtr(Tag));
+            }
+        }
 
         private static bool Forward(string path)
         {

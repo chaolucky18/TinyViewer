@@ -112,7 +112,7 @@ def measure(folder, delete=False, single=False):
         index = 2500
         first = rendered(index,start)
         x,y,r,b = win32gui.GetWindowRect(h)
-        check(mode+" geometry and title "+folder.name, win32gui.GetWindowText(h)=="TinyViewer" and
+        check(mode+" geometry and title "+folder.name, win32gui.GetWindowText(h)=="2500.jpg - TinyViewer" and
               (r-x,b-y)==(960,640), window=[r-x,b-y],client=win32gui.GetClientRect(h))
         if not delete:
             record("first",[first],1000)
@@ -174,6 +174,7 @@ def recycle(folder):
 release = out/"release"
 core = release/"TinyViewer-v2.0.0-win-x64.zip"
 extra = release/"TinyViewer-ExtraDecoders-v2.0.0-win-x64.zip"
+qr = release/"TinyViewer-QrScanner-v2.0.0-win-x64.zip"
 
 
 def archives():
@@ -182,8 +183,8 @@ def archives():
     size = sum(p.stat().st_size for p in files.values())
     report["packageBytes"] = size
     expected = {"TinyViewer.exe","TinyViewer.exe.config","TinyViewer.Plugins.dll"}
-    for name,dll in zip(["histogram","canvas-tools","system-commands","wic-extra-decoders"],
-                        ["Histogram","CanvasTools",None,"WicExtraDecoders"]):
+    for name,dll in zip(["histogram","canvas-tools","system-commands","wic-extra-decoders","palette"],
+                        ["Histogram","CanvasTools",None,"WicExtraDecoders","Palette"]):
         base = "plugins/tinyviewer."+name+"/"
         expected.add(base+"plugin.json")
         manifest=json.loads(files[base+"plugin.json"].read_text("utf-8-sig"))
@@ -199,17 +200,25 @@ def archives():
         check("G repo docs",license_path.stat().st_size>0 and "给自己看的备忘录agent不用看.txt" in ignore)
     else:
         report["repoDocs"]="deferred WP7"
-    hashes = [hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.name for p in (core,extra)]
+    hashes = [hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.name for p in (core,extra,qr)]
     check("G SHA256",(release/"SHA256SUMS.txt").read_text("utf8").splitlines()==hashes)
     report["archives"] = {}
-    for path in (core,extra):
+    for path in (core,extra,qr):
         with zipfile.ZipFile(path) as z:
             total = sum(i.file_size for i in z.infolist())
             report["archives"][path.name] = dict(bytes=path.stat().st_size,expanded=total)
-            names = set(files) if path==core else {"安装说明.txt"} | {
-                "plugins/tinyviewer.extra-decoders/"+n for n in (
-                    "安装说明.txt","plugin.json","TinyViewer.Plugin.ExtraDecoders.dll","Magick.NET.Core.dll",
-                    "Magick.NET-Q8-x64.dll","native/Magick.Native-Q8-x64.dll","THIRD-PARTY-NOTICES.txt")}
+            if path==core:
+                names = set(files)
+            elif path==extra:
+                names = {"安装说明.txt"} | {
+                    "plugins/tinyviewer.extra-decoders/"+n for n in (
+                        "安装说明.txt","plugin.json","TinyViewer.Plugin.ExtraDecoders.dll","Magick.NET.Core.dll",
+                        "Magick.NET-Q8-x64.dll","native/Magick.Native-Q8-x64.dll","THIRD-PARTY-NOTICES.txt")}
+            else:
+                names = {"安装说明.txt"} | {
+                    "plugins/tinyviewer.qr-scanner/"+n for n in (
+                        "安装说明.txt","plugin.json","TinyViewer.Plugin.QrScanner.dll","zxing.dll",
+                        "THIRD-PARTY-NOTICES.txt")}
             if set(z.namelist())!=names or len(names)!=len(z.infolist()) or z.testzip():
                 raise ValueError(path)
             check("G "+path.name,path!=core or (total<=10000000 and all(z.read(n)==p.read_bytes() for n,p in files.items())))

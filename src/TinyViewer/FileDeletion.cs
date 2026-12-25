@@ -67,6 +67,12 @@ namespace TinyViewer
         internal static void Permanent(string path) => File.Delete(ImageFiles.Access(path));
 
         // false means a new, explicit permanent-delete decision is required.
+        internal static void RecycleOnly(string path, Func<string, bool> eligible, Func<string, bool> recycle)
+        {
+            if (!(eligible(path) && recycle(path)) && !ImageFiles.Missing(path))
+                throw new InvalidOperationException("回收站不可用或资格已改变，已停止操作。");
+        }
+
         internal static bool Recycle(string path, IntPtr owner)
         {
             var sink = new RecycleSink(path);
@@ -110,6 +116,7 @@ namespace TinyViewer
 
         internal static string Failure(Exception e, string path) => (uint)e.HResult switch
         {
+            _ when e is InvalidOperationException => e.Message + "\n请检查回收站设置并重试。",
             0x80070020 or 0x80070021 or 0x80270027 or 0x80270028 =>
                 "文件正被其他程序占用。\n请关闭占用该文件的程序后重试。",
             0x80070005 or 0x80270021 or 0x80270022 =>

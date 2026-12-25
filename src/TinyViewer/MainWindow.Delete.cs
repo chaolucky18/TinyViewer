@@ -25,7 +25,7 @@ namespace TinyViewer
             {
                 bool missing = ImageFiles.Missing(target);
                 bool permanent = !missing && !canRecycle(target);
-                if (!missing && ShowModal(new DeleteDialog(this, target, permanent)) != true) return;
+                if (!missing && (permanent || AppSettings.Current.ConfirmRecycleDelete) && ShowModal(new DeleteDialog(this, target, permanent)) != true) return;
 
                 IsEnabled = false;
                 released = true;
@@ -41,17 +41,10 @@ namespace TinyViewer
                 if (!permanent)
                 {
                     // Quota and policy may have changed while the confirmation was open.
-                    if (canRecycle(target) && FileDeletion.Recycle(target, new WindowInteropHelper(this).Handle))
-                    {
-                        removed = true;
-                        return;
-                    }
-                    if (ImageFiles.Missing(target))
-                    {
-                        removed = true;
-                        return;
-                    }
-                    if (ShowModal(new DeleteDialog(this, target, permanent: true)) != true) return;
+                    FileDeletion.RecycleOnly(target, canRecycle,
+                        p => FileDeletion.Recycle(p, new WindowInteropHelper(this).Handle));
+                    removed = true;
+                    return;
                 }
                 FileDeletion.Permanent(target);
                 removed = true;
@@ -67,7 +60,7 @@ namespace TinyViewer
                 IsEnabled = true;
                 if (!closing && currentPath == target)
                 {
-                    if (removed) ShowSuccessor();
+                    if (removed) await SelectSuccessorAsync(true);
                     else if (released) RestoreAfterFailure();
                 }
                 EndDialog();
@@ -88,24 +81,65 @@ namespace TinyViewer
                 cached = duplicate.Image.Animation?.CloseAsync() ?? Task.CompletedTask;
             }
             // Waiting for an in-flight WIC read must not block the dispatcher.
-            await Task.WhenAll(animation, cached, detailsTask, displayTask);
+            var waits = new System.Collections.Generic.List<Task> { animation, cached, detailsTask, displayTask };
+            foreach (var preview in previews.Values)
+                if (preview.Image.Animation != null) waits.Add(preview.Image.Animation.CloseAsync());
+            ClearPreviews();
+            waits.Add(ImagePreview.BackgroundLane.Run(() => true, CancellationToken.None));
+            await Task.WhenAll(waits);
         }
 
-        private void ShowSuccessor()
+        private async Task SelectSuccessorAsync(bool deletion)
         {
-            paths.RemoveAt(index);
+            // A folder may have gained images since the original scan. Never close on a stale singleton.
+            string path = currentPath;
+            if (!paths.Exists(p => !OrganizeFiles.Paths.Equals(p, path) && !ImageFiles.Missing(p)))
+            {
+                try
+                {
+                    var live = await Task.Run(() => ImageFiles.Scan(path, CancellationToken.None));
+                    if (closing || currentPath != path) return;
+                    paths = live;
+                    index = 0;
+                }
+                catch (Exception)
+                {
+                    // An inaccessible directory is not proof that the last image was removed.
+                    deletion = false;
+                }
+            }
+            ShowSuccessor(deletion);
+        }
+
+        private void ShowSuccessor(bool deletion)
+        {
+            var s = AppSettings.Current;
+            int dir = s.AfterDeleteTarget == AfterDeleteNavigation.PreferNext ? 1 : -1;
+            string old = currentPath;
+            int oldIndex = paths.FindIndex(p => OrganizeFiles.Paths.Equals(p, old));
+            if (oldIndex < 0) oldIndex = index;
+            paths.RemoveAll(p => OrganizeFiles.Paths.Equals(p,old));
+            int candidate = oldIndex + (dir < 0 ? -1 : 0);
             while (paths.Count > 0)
             {
-                if (index >= paths.Count) index = 0;
-                if (!ImageFiles.Missing(paths[index]))
+                if (candidate < 0 || candidate >= paths.Count)
                 {
-                    Display(paths[index], direction: +1);
+                    if (!s.LoopNavigation) dir = -dir;
+                    candidate = dir > 0 ? 0 : paths.Count - 1;
+                }
+                if (!ImageFiles.Missing(paths[candidate]))
+                {
+                    index = candidate;
+                    Display(paths[index], direction: dir);
+                    RescanCurrentDirectory();
                     return;
                 }
-                paths.RemoveAt(index);
+                paths.RemoveAt(candidate);
+                if (dir < 0) candidate--;
             }
             index = 0;
             Display(null);
+            if (deletion && s.AfterDeleteLastImage == LastImageDeleteBehavior.CloseWindow) Close();
         }
 
         private void RestoreAfterFailure()

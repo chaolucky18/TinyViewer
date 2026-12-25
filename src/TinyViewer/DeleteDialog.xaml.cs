@@ -27,6 +27,10 @@ namespace TinyViewer
             }
             if (error != null)
             {
+                Message.Text = "未能完成删除，请检查文件状态。";
+                FailureDetails.Visibility = Visibility.Visible;
+                FailureDetails.IsExpanded = AppSettings.Current.ExpandDeleteFailureDetails;
+                Reason.Text = error + "\n" + path;
                 Heading.Foreground = warning;
                 Cancel.Visibility = Visibility.Collapsed;
                 Confirm.Content = "知道了";

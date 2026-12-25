@@ -156,7 +156,7 @@ partial class Probe
         Check(Location.ToString()=="UserProfile","C profile fallback");
         File.WriteAllText(local,"{\"Shortcuts\":{\"Open\":\"F1\",\"Previous\":\"F2\",\"Next\":\"F3\",\"ToggleZoom\":\"F4\",\"ToggleDetails\":\"F5\",\"OpenSettings\":\"F6\",\"Delete\":\"F7\"}}");
         Static(Settings,"Reload");
-        Check(Location.ToString()=="AppDirectory" && Keys().Length==8 && Keys().Take(7).SequenceEqual(Enumerable.Range(1,7).Select(i=>"F"+i)),"C portable priority and v1 bindings",string.Join(",",Keys()));
+        Check(Location.ToString()=="AppDirectory" && Keys().Length==17 && Keys().Take(7).SequenceEqual(Enumerable.Range(1,7).Select(i=>"F"+i)) && Keys().Skip(7).All(string.IsNullOrEmpty),"C portable priority and v1 bindings",string.Join(",",Keys()));
         string Move(bool profile) {
             object[] args={Enum.ToObject(Location.GetType(),profile?1:0),null};
             Assert((bool)Static(Settings,"MigrateAndSave",args) && Equals(Location,args[0]),"migration");
@@ -215,7 +215,7 @@ partial class Probe
                         "C pinned conflict and active vs pending config path");
                 } else {
                     var boxes=(IDictionary)Field(dialog,"pluginCheckBoxes");
-                    Assert(boxes.Count==6,"plugin rows "+boxes.Count);
+                    Assert(boxes.Count==7,"plugin rows "+boxes.Count);
                     ((RadioButton)Field(dialog,"NavPluginsRadio")).IsChecked=true;
                     dialog.UpdateLayout();
                     var scroll=(ScrollViewer)Field(dialog,"ContentScrollViewer");
@@ -237,7 +237,8 @@ partial class Probe
     static void Plugins()
     {
         var entries=Entries;
-        Check(entries.Count==6 && entries.Count(e=>e.Id=="tinyviewer.histogram" && !e.IsFromConfigDirectory)==1
+        Check(entries.Count==7 && entries.Count(e=>e.Id=="tinyviewer.histogram" && !e.IsFromConfigDirectory)==1
+            && entries.Count(e=>e.Id=="tinyviewer.palette" && !e.IsFromConfigDirectory && e.Enabled)==1
             && !entries.Single(e=>e.Id=="tinyviewer.system-commands").Enabled,"E dedup and persisted states");
         ButtonClick("InfoButton");
         var hist=Plugin("loadedDetailPanels","histogram");
@@ -340,8 +341,8 @@ partial class Probe
 
     static void Tools() {
         EditSettings(true);
-        Check(Keys().All(string.IsNullOrEmpty) && File.Exists("settings.json") && !File.Exists("profile/settings.json")
-            && Entries.Count==4 && Entries.All(e=>e.Enabled),"C live migration, eight keys cleared");
+        Check(Keys().Length==17 && Keys().All(string.IsNullOrEmpty) && File.Exists("settings.json") && !File.Exists("profile/settings.json")
+            && Entries.Count==5 && Entries.All(e=>e.Enabled),"C live migration, all keys cleared");
         ButtonClick("InfoButton");
         Wait(()=>(int)Prop(Plugin("loadedDetailPanels","histogram"),"CompletedComputations")>0,"remounted histogram");
         ButtonClick("InfoButton");

@@ -1,0 +1,251 @@
+<Window x:Class="TinyViewer.StitchDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="图片拼接"
+        Width="860"
+        Height="660"
+        MinWidth="760"
+        MinHeight="540"
+        ResizeMode="CanResizeWithGrip"
+        Background="#272B32"
+        Foreground="#EDF3FA"
+        FontFamily="Microsoft YaHei UI"
+        FontSize="13.5"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#15181E" />
+            <Setter Property="Foreground" Value="#EDF3FA" />
+            <Setter Property="BorderBrush" Value="#495361" />
+            <Setter Property="CaretBrush" Value="#75CAFF" />
+            <Setter Property="Padding" Value="7,4" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#EDF3FA" />
+            <Setter Property="Margin" Value="0,4,14,4" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#EDF3FA" />
+            <Setter Property="Margin" Value="0,5,10,5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#39414D" />
+            <Setter Property="Foreground" Value="#EDF3FA" />
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}" CornerRadius="5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Opacity" Value="0.84" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Face" Property="Opacity" Value="0.38" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CardBorder" TargetType="Border">
+            <Setter Property="Background" Value="#1D2026" />
+            <Setter Property="BorderBrush" Value="#22FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="18,14">
+        <!-- Bottom summary + action buttons (always reachable) -->
+        <Border DockPanel.Dock="Bottom" Background="#1D2026" BorderBrush="#26FFFFFF" BorderThickness="1"
+                CornerRadius="8" Padding="12,10" Margin="0,10,0,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button IsCancel="True" Content="取消" Margin="0,0,8,0" MinWidth="74" />
+                    <Button x:Name="SubmitButton" Click="ConfirmClicked" IsDefault="True"
+                            Background="#75CAFF" Foreground="#162330" FontWeight="SemiBold"
+                            Content="开始拼接" Margin="0" MinWidth="92" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="SummaryText" Foreground="#75CAFF" FontWeight="Medium" TextWrapping="Wrap" />
+                    <CheckBox x:Name="ScaleDownCheck" Visibility="Collapsed" Foreground="#FFABA3"
+                              Margin="0,5,0,0" Content="超出安全上限，允许等比缩小至安全尺寸后输出" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main two-column workspace -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.15*" MinWidth="340" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" MinWidth="330" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Column: Input image list -->
+            <Border Grid.Column="0" Style="{StaticResource CardBorder}" Margin="0">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock x:Name="ListCountText" DockPanel.Dock="Right" Text="0 张"
+                                   Foreground="#9AA5B4" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Text="拼接图片列表（按顺序排列）" FontWeight="SemiBold" FontSize="14.5" Foreground="#A0D5FF" />
+                    </DockPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button x:Name="AddImagesButton" Content="添加图片…" Background="#2C3E50" Foreground="#9CDCFF"
+                                Click="AddImagesClicked" />
+                        <Button x:Name="MoveUpButton" Content="上移" Click="MoveUpClicked" IsEnabled="False" />
+                        <Button x:Name="MoveDownButton" Content="下移" Click="MoveDownClicked" IsEnabled="False" />
+                        <Button x:Name="RemoveButton" Content="移除" Foreground="#FFABA3" Click="RemoveClicked" IsEnabled="False" />
+                        <Button x:Name="ClearButton" Content="清空" Click="ClearClicked" IsEnabled="False" Margin="0" />
+                    </WrapPanel>
+                    <Grid>
+                        <ListBox x:Name="InputListBox"
+                                 Background="#15181E"
+                                 BorderBrush="#2AFFFFFF"
+                                 BorderThickness="1"
+                                 Foreground="#EDF3FA"
+                                 SelectionChanged="InputSelectionChanged"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="6,5" />
+                                    <Setter Property="Margin" Value="2" />
+                                    <Setter Property="Background" Value="#1D2026" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="ItemBorder"
+                                                        Background="{TemplateBinding Background}"
+                                                        BorderBrush="#1AFFFFFF"
+                                                        BorderThickness="1"
+                                                        CornerRadius="5"
+                                                        Padding="{TemplateBinding Padding}"
+                                                        Margin="{TemplateBinding Margin}">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="ItemBorder" Property="Background" Value="#243342" />
+                                                        <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#75CAFF" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#4875CAFF" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                        </ListBox>
+                        <TextBlock x:Name="EmptyListHint"
+                                   Text="点击上方「添加图片…」选择 2 张或更多图片进行拼接"
+                                   Foreground="#8D98A7"
+                                   FontSize="12.5"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   TextAlignment="Center"
+                                   IsHitTestVisible="False"
+                                   Margin="16" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <!-- Right Column: Layout, Background & Output settings -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <!-- Layout Card -->
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="拼接布局" FontWeight="SemiBold" FontSize="14" Foreground="#A0D5FF" Margin="0,0,0,6" />
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="HorizontalRadio" Content="横向" IsChecked="True" GroupName="Layout" />
+                                <RadioButton x:Name="VerticalRadio" Content="纵向" GroupName="Layout" />
+                                <RadioButton x:Name="GridRadio" Content="网格" GroupName="Layout" />
+                            </StackPanel>
+                            <WrapPanel Margin="0,6,0,2" VerticalAlignment="Center">
+                                <StackPanel x:Name="GridColumnsPanel" Orientation="Horizontal" Visibility="Collapsed" Margin="0,0,14,4">
+                                    <TextBlock Text="网格列数" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBox x:Name="GridColumnsBox" Text="2" Width="56" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                                    <TextBlock Text="间距 (px)" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBox x:Name="SpacingBox" Text="0" Width="64" />
+                                </StackPanel>
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
+                                <TextBlock Text="对齐方式" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="#BAC6D3" />
+                                <RadioButton x:Name="AlignStartRadio" Content="靠前" GroupName="Align" />
+                                <RadioButton x:Name="AlignCenterRadio" Content="居中" IsChecked="True" GroupName="Align" />
+                                <RadioButton x:Name="AlignEndRadio" Content="靠后" GroupName="Align" />
+                            </StackPanel>
+                            <CheckBox x:Name="UniformSizingCheck" Content="等比统一宽高（保持原图比例）" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Background Card -->
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="背景填充" FontWeight="SemiBold" FontSize="14" Foreground="#A0D5FF" Margin="0,0,0,6" />
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="TransparentBgRadio" Content="透明背景（PNG / TIFF）" IsChecked="True" GroupName="BgMode" />
+                                <RadioButton x:Name="SolidBgRadio" Content="纯色背景" GroupName="BgMode" />
+                            </StackPanel>
+                            <StackPanel x:Name="SolidBgPanel" Margin="0,6,0,0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="背景颜色" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#BAC6D3" />
+                                    <TextBox x:Name="BgColorBox" Text="#FFFFFF" Width="96" Margin="0,0,8,0" />
+                                    <Border x:Name="BgSwatch" Width="34" Height="24" CornerRadius="4" BorderBrush="#48FFFFFF" BorderThickness="1" Margin="0,0,8,0" />
+                                    <Button Content="白" Padding="7,2" FontSize="11.5" Tag="#FFFFFF" Click="BgPresetClicked" />
+                                    <Button Content="黑" Padding="7,2" FontSize="11.5" Tag="#000000" Click="BgPresetClicked" />
+                                    <Button Content="深灰" Padding="7,2" FontSize="11.5" Tag="#272B32" Click="BgPresetClicked" Margin="0" />
+                                </StackPanel>
+                                <TextBlock x:Name="BgFormatHint" Text="JPEG / BMP 不支持透明，保存时将自动合成为上方纯色底。"
+                                           Foreground="#9AA5B4" FontSize="11.5" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Output Card (reuses M4.2 OutputFormat / OutputEncoder) -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0">
+                        <StackPanel>
+                            <TextBlock Text="输出选项" FontWeight="SemiBold" FontSize="14" Foreground="#A0D5FF" Margin="0,0,0,6" />
+                            <StackPanel Orientation="Horizontal" x:Name="FormatPanel">
+                                <RadioButton x:Name="PngRadio" Content="PNG" IsChecked="True" GroupName="OutFmt" />
+                                <RadioButton x:Name="JpegRadio" Content="JPEG" GroupName="OutFmt" />
+                                <RadioButton x:Name="BmpRadio" Content="BMP" GroupName="OutFmt" />
+                                <RadioButton x:Name="TiffRadio" Content="TIFF" GroupName="OutFmt" />
+                            </StackPanel>
+                            <StackPanel x:Name="JpegQualityPanel" Orientation="Horizontal" Visibility="Collapsed" Margin="0,4,0,4">
+                                <TextBlock Text="JPEG 质量" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <Slider x:Name="JpegQualitySlider" Minimum="10" Maximum="100" Value="90"
+                                        IsSnapToTickEnabled="True" TickFrequency="1" Width="170" VerticalAlignment="Center" />
+                                <TextBlock x:Name="JpegQualityValueText" Text="90" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="#75CAFF" />
+                            </StackPanel>
+                            <TextBlock Text="保存路径" Margin="0,6,0,4" Foreground="#BAC6D3" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="浏览…" Click="BrowseOutputClicked" Margin="6,0,0,0" />
+                                <TextBox x:Name="OutputPathBox" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</Window>

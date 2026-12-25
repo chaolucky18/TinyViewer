@@ -46,8 +46,15 @@ foreach ($file in 'plugin.json','TinyViewer.Plugin.ExtraDecoders.dll','THIRD-PAR
     $extra["plugins/tinyviewer.extra-decoders/$file"] = Join-Path $dir $file
 }
 $extra['安装说明.txt'] = Join-Path $dir '安装说明.txt'
+$qr = @{}
+$qrDir = Join-Path $root 'src/Plugins/TinyViewer.Plugin.QrScanner/bin/Release/net48'
+foreach ($file in 'plugin.json','TinyViewer.Plugin.QrScanner.dll','zxing.dll','THIRD-PARTY-NOTICES.txt','安装说明.txt') {
+    $qr["plugins/tinyviewer.qr-scanner/$file"] = Join-Path $qrDir $file
+}
+$qr['安装说明.txt'] = Join-Path $qrDir '安装说明.txt'
 $lines = @(
     Write-ReleaseArchive 'TinyViewer-v2.0.0-win-x64.zip' $core 10000000
     Write-ReleaseArchive 'TinyViewer-ExtraDecoders-v2.0.0-win-x64.zip' $extra ([long]::MaxValue)
+    Write-ReleaseArchive 'TinyViewer-QrScanner-v2.0.0-win-x64.zip' $qr ([long]::MaxValue)
 )
 [IO.File]::WriteAllLines((Join-Path $out 'SHA256SUMS.txt'),[string[]]$lines,[Text.UTF8Encoding]::new($false))

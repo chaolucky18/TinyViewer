@@ -1,0 +1,11 @@
+TinyViewer 2.0.0 二维码识别扩展包（Windows x64，.NET Framework 4.8）
+
+退出 TinyViewer，将含 plugin.json 的整个文件夹命名为 tinyviewer.qr-scanner，放到以下任一位置：
+  TinyViewer.exe 所在目录\plugins\tinyviewer.qr-scanner\
+  %APPDATA%\TinyViewer\plugins\tinyviewer.qr-scanner\
+请保留文件夹内的 TinyViewer.Plugin.QrScanner.dll 与 zxing.dll，不要把 DLL 移到主程序目录。
+重启后在「设置 → 插件管理」中确认“二维码识别”已启用即可使用。
+升级或卸载时请先退出程序，替换或删除整个插件文件夹；卸载后主程序核心看图完全不受影响。
+
+所有识别均在本地完全离线按需执行，不发起网络请求；识别结果仅按纯文本展示，不会自动打开网址或执行命令。
+第三方组件及许可见 THIRD-PARTY-NOTICES.txt。
